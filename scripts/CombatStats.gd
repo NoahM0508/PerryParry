@@ -17,6 +17,23 @@ class_name CombatStats
 
 # === CORE STATS ===
 @export var parry_accuracy_level: int = 0
+var echo_fraction := 0.4
+var perfect_angle_bonus := 0.0
+var shield_capacity := 20
+var shield_gain := 6
+var surge_duration := 1.0
+var surge_fire_bonus := 0.0
+
+var kinetic_battery := 0.0
+var has_bullet_vortex: bool = false
+var has_chronoshift: bool = false
+var ricochet_bonus := 0.0
+var shrapnel_rank := 0.0
+var has_dash_strike: bool = false
+var has_berserker: bool = false
+var has_overclocked_chamber: bool = false
+var has_demolitionist: bool = false
+var fire_rate_ranks: int = 0
 
 # --- BASE STATS ---
 var base_max_health: int = 100
@@ -33,7 +50,7 @@ var bonus_attack_speed: float = 0.0
 var magazine_size_bonus: int = 0
 var projectile_speed_bonus: float = 0.0 
 var reload_speed_bonus: float = 0.0 
-var piercing_bonus: int = 0 # NEW: Prevents piercing crash!
+var piercing_bonus := 0.0
 
 # --- MULTIPLIERS (Added by upgrades, 1.0 = 100%) ---
 var max_health_multiplier: float = 1.0
@@ -59,6 +76,22 @@ func reset():
 	has_shockwave = false
 	window_extension = 0.0
 	parry_accuracy_level = 0
+	echo_fraction = 0.4
+	perfect_angle_bonus = 0.0
+	shield_capacity = 20
+	shield_gain = 6
+	surge_duration = 1.0
+	surge_fire_bonus = 0.0
+	kinetic_battery = 0
+	has_bullet_vortex = false
+	has_chronoshift = false
+	ricochet_bonus = 0
+	shrapnel_rank = 0
+	has_dash_strike = false
+	has_berserker = false
+	has_overclocked_chamber = false
+	has_demolitionist = false
+	fire_rate_ranks = 0
 
 	bonus_max_health = 0
 	bonus_move_speed = 0.0
@@ -79,7 +112,7 @@ func reset():
 	piercing_multiplier = 1.0
 
 func get_max_health() -> int:
-	return int((base_max_health + bonus_max_health) * max_health_multiplier)
+	return maxi(1, int((base_max_health + bonus_max_health) * max_health_multiplier))
 
 func get_move_speed() -> float:
 	return (base_move_speed + bonus_move_speed) * move_speed_multiplier
@@ -91,7 +124,23 @@ func get_attack_speed() -> float:
 	return (base_attack_speed + bonus_attack_speed) * fire_rate_multiplier
 
 func get_effective_evasion_chance() -> float:
-	if evasion_chance <= 0.0:
-		return 0.0
-	# Asymptotic diminishing returns curve: x / (x + 50.0)
-	return evasion_chance / (evasion_chance + 50.0)
+	var rating := maxf(0.0, evasion_chance)
+	# UpgradeManager stores rating divided by 100; 50 rating is therefore 0.5.
+	return rating / (rating + 0.5)
+
+func scale_damage(base: float) -> float:
+	return maxf(0.0, (base + bonus_damage) * damage_multiplier)
+
+func is_berserking(health: int, max_health: int) -> bool:
+	return has_berserker and health > 0 and health < max_health * 0.4
+
+static func roll_count(points: float) -> int:
+	var whole := floori(points)
+	var fraction := points - whole
+	return whole + int(fraction > 0.0 and randf() < fraction)
+
+func get_shrapnel_count() -> int:
+	return 0 if shrapnel_rank <= 0 else (3 if shrapnel_rank >= 4 else 2)
+
+func get_shrapnel_fraction() -> float:
+	return clampf(0.1 + shrapnel_rank * 0.05, 0.15, 1.0)

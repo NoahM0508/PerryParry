@@ -1,5 +1,9 @@
 extends CharacterBody2D
 
+signal defeated
+
+const AttackWarning := preload("res://PerryParry/scripts/attack_warning.gd")
+
 enum State { IDLE, CHASE, ATTACK, COVER, HEAL, DEAD }
 
 @export_category("Enemy Stats")
@@ -11,11 +15,37 @@ enum State { IDLE, CHASE, ATTACK, COVER, HEAL, DEAD }
 @onready var health_bar: ProgressBar = $EnemyHealth
 
 @export_category("Combat & Healing")
+@export_range(0.1, 1.0, 0.01) var warning_duration: float = 0.32
+@export var warning_offset := Vector2(2, -21)
 @export var attack_cooldown: float = 1.0 
 @export var heal_amount: int = 5
 @export var heal_interval: float = 0.5
 @export var minimum_range: float = 110.0
 @export var strafe_speed_multiplier: float = 0.8
+
+@export_category("Firing Positions")
+@export var firing_position_spacing: float = 44.0
+@export var doorway_half_width: float = 44.0
+@export var firing_position_interval: float = 0.4
+var firing_position: Vector2
+var has_firing_position: bool = false
+var _position_timer: float = 0.0
+var _position_stall_time: float = 0.0
+var _position_last_location: Vector2
+
+@export_category("Navigation")
+@export var path_refresh_interval: float = 0.2
+@export var cover_search_radius: float = 320.0
+@export_flags_2d_physics var wall_collision_mask: int = 1
+@onready var nav_agent: NavigationAgent2D = get_node_or_null("NavigationAgent2D")
+var nav_refresh_timer: float = 0.0
+var cover_refresh_timer: float = 0.0
+var cover_position: Vector2
+var has_cover_position: bool = false
+var _nav_target: Vector2
+var _has_nav_target: bool = false
+var _cover_ray_frame: int = -1
+var _cover_ray_exclusions: Array[RID] = []
 
 
 @export_category("Drops")
@@ -23,13 +53,15 @@ enum State { IDLE, CHASE, ATTACK, COVER, HEAL, DEAD }
 @export var floor_weapon_scene: PackedScene
 @export var drop_chance: float = .10 # 10% chance to drop a weapon
 
-@export_category("Loot Settings")
-@export var weapons_folder: String = "res://PerryParry/resources/weapons/"
+const Loadouts := preload("res://PerryParry/scripts/enemy_loadouts.gd")
+const Roles := preload("res://PerryParry/scripts/enemy_roles.gd")
+@export var role: Roles.Kind = Roles.Kind.SLIME
+var drop_stats: WeaponStats
 
 @onready var player_detector: RayCast2D = $PlayerDetector
 @onready var state_timer: Timer = $StateTimer
-@onready var weapon = $Weapon
-@onready var animated_sprite: Sprite2D = $Sprite2D
+@onready var weapon = get_node_or_null("Weapon")
+@onready var animated_sprite: Node2D = get_node_or_null("AnimatedSprite2D") if has_node("AnimatedSprite2D") else get_node_or_null("Sprite2D")
 
 
 var current_state: State = State.IDLE
@@ -40,15 +72,114 @@ var damage_multiplier: float = 1.0
 var health_multiplier: float = 1.0
 var strafe_direction: int = 1
 var burst_shots_remaining: int = 0
+var stun_timer: float = 0.0
+var freeze_timer := 0.0
+var thaw_protection := 0.0
+var _pre_freeze_tint := Color.WHITE
+var frost: Node2D
+var slow_timer: float = 0.0
+var vulnerable_timer: float = 0.0
+var attack_cooldown_remaining: float = 0.0
+@onready var attack_warning := AttackWarning.new()
+var _warning_elapsed := 0.0
+var _damage_source: Node = null
+
+func apply_stun(duration: float) -> void:
+	cancel_warning()
+	stun_timer = maxf(stun_timer, duration)
+	state_timer.paused = true
+
+func freeze() -> void:
+	if current_state == State.DEAD or thaw_protection > 0.0:
+		return
+	if freeze_timer <= 0.0 and animated_sprite:
+		_pre_freeze_tint = animated_sprite.self_modulate
+		animated_sprite.self_modulate = Color("69e9ff")
+		if not frost:
+			frost = Node2D.new()
+			frost.z_index = 5
+			frost.position = Vector2(2, 0)
+			frost.draw.connect(_draw_frost)
+			add_child(frost)
+		frost.show()
+		if animated_sprite is AnimatedSprite2D:
+			animated_sprite.pause()
+	freeze_timer = 1.0
+	if is_in_group("Boss"):
+		# Give the boss a chance to telegraph an attack between full freezes.
+		thaw_protection = 3.0
+	velocity = Vector2.ZERO
+	apply_stun(freeze_timer)
+
+func _thaw() -> void:
+	freeze_timer = 0.0
+	if frost:
+		frost.hide()
+	if animated_sprite:
+		animated_sprite.self_modulate = _pre_freeze_tint
+		if animated_sprite is AnimatedSprite2D:
+			animated_sprite.play()
+
+func _draw_frost() -> void:
+	var height := 24 if is_in_group("Boss") else 10
+	for y in range(-height, height, 2):
+		var width := 12 - maxi(0, absi(y+1) - height + 5)
+		frost.draw_rect(Rect2(-width, y, width * 2, 2), Color("47d6ff72"))
+		for x in [-width, width - 2]:
+			frost.draw_rect(Rect2(x, y, 2, 2), Color("9ff4ff"))
+	for i in range(3):
+		frost.draw_rect(Rect2(-6+i*2, -height+6-i*2, 2, 2), Color.WHITE)
+	frost.draw_rect(Rect2(-8, height-2, 16, 2), Color("65bcff"))
+	frost.draw_rect(Rect2(-8, -height, 16, 2), Color("ebffff"))
+
+func apply_chronoshift(duration: float) -> void:
+	slow_timer = maxf(slow_timer, duration)
+
+func apply_vulnerable(duration: float) -> void:
+	vulnerable_timer = maxf(vulnerable_timer, duration)
+
+func get_action_speed_multiplier() -> float:
+	return 0.5 if slow_timer > 0.0 else 1.0
+
+func process_special_attacks(_delta: float) -> void:
+	pass
 
 const AI_DAMAGE_MULTIPLIERS := [0.0, 1.0, 1.0, 1.1, 1.15, 1.2, 1.25, 1.35, 1.45, 1.6, 1.8]
 const AI_HEALTH_MULTIPLIERS := [0.0, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 2.0]
 
+func _enter_tree() -> void:
+	if is_node_ready():
+		return
+	# Set the loadout before the child initializes its magazine and timers.
+	ai_level = UpgradeManager.get_current_ai_level()
+	var equipped = get_node_or_null("Weapon")
+	if equipped:
+		Roles.configure(self, role)
+		drop_stats = Loadouts.pick(ai_level)
+		equipped.stats = drop_stats
+		# The sentry volley belongs to the enemy, never to the dropped item.
+		if role == Roles.Kind.SENTRY and drop_stats:
+			equipped.stats = drop_stats.duplicate()
+			equipped.stats.fire_pattern = WeaponStats.FirePattern.SHOTGUN
+			equipped.stats.number_of_projectiles = 3
+			equipped.stats.spread_angle = 22.0
+			equipped.stats.damage *= 0.58
+		equipped.wielder = self
+
 func _ready() -> void:
+	if animated_sprite:
+		preload("res://PerryParry/scripts/pixel_fx.gd").shadow(self, Vector2(2,8), 11)
+		var style = preload("res://PerryParry/scripts/upgrade_skin.gd")
+		health_bar.add_theme_stylebox_override("background", style.box(style.TRACK, Color.WHITE))
+		health_bar.add_theme_stylebox_override("fill", style.box(style.RED, Color.WHITE))
+	attack_warning.name = "AttackWarning"
+	attack_warning.position = warning_offset
+	attack_warning.z_index = 55
+	attack_warning.hide()
+	add_child(attack_warning)
 	add_to_group("Enemies")
 	apply_ai_scaling()
 	current_health = max_health
-	equip_random_weapon()
 	
 	if health_bar:
 		health_bar.max_value = max_health
@@ -67,6 +198,31 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	thaw_protection = maxf(0.0, thaw_protection - delta)
+	if freeze_timer > 0.0:
+		freeze_timer -= delta
+		if freeze_timer <= 0.0:
+			_thaw()
+	var was_stunned := stun_timer > 0.0
+	var action_speed := get_action_speed_multiplier()
+	stun_timer = maxf(0.0, stun_timer - delta)
+	slow_timer = maxf(0.0, slow_timer - delta)
+	vulnerable_timer = maxf(0.0, vulnerable_timer - delta)
+	state_timer.paused = was_stunned
+	if was_stunned or current_state == State.DEAD:
+		cancel_warning()
+		velocity = Vector2.ZERO
+		if freeze_timer <= 0.0:
+			update_animation()
+		return
+	delta *= action_speed
+	if attack_cooldown_remaining > 0.0:
+		attack_cooldown_remaining = maxf(0.0, attack_cooldown_remaining - delta)
+		if attack_cooldown_remaining <= 0.0:
+			can_attack = true
+	nav_refresh_timer = maxf(0.0, nav_refresh_timer - delta)
+	cover_refresh_timer = maxf(0.0, cover_refresh_timer - delta)
+	_position_timer = maxf(0.0, _position_timer - delta)
 	match current_state:
 		State.IDLE:
 			process_idle(delta)
@@ -82,7 +238,9 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector2.ZERO
 	
 	update_animation()
+	velocity *= action_speed
 	move_and_slide()
+	process_special_attacks(delta)
 
 
 func process_idle(_delta: float) -> void:
@@ -119,21 +277,32 @@ func process_attack(delta: float) -> void:
 		return
 
 	if try_dodge_projectile():
+		cancel_warning()
 		return
 
-	if distance_to_player() > attack_range or !can_see_player():
+	if distance_to_player() > attack_range or not _can_continue_attack():
 		change_state(State.CHASE)
 		return
 
+	if move_to_firing_position(delta):
+		cancel_warning()
+		return
+
 	velocity = Vector2.ZERO
-	if ai_level >= 3:
+	if role == Roles.Kind.SKIRMISHER or (ai_level >= 3 and role != Roles.Kind.SENTRY):
 		strafe_around_player()
 	if ai_level >= 4 and distance_to_player() < minimum_range:
 		var back_away = player_ref.global_position.direction_to(global_position)
 		velocity = back_away * move_speed
+	if nav_agent != null and velocity.length_squared() > 0.0:
+		var step := velocity.normalized() * 24.0
+		if is_in_doorway(global_position + step) or test_move(global_transform, step):
+			velocity = Vector2.ZERO
+			strafe_direction *= -1
 	if ai_level >= 6 and burst_shots_remaining <= 0:
 		burst_shots_remaining = 3
-	fire_weapon()
+	if weapon != null:
+		prepare_shot(delta)
 
 func process_cover(_delta: float) -> void:
 	if !player_exists():
@@ -142,13 +311,17 @@ func process_cover(_delta: float) -> void:
 
 	var direction = get_cover_direction()
 	velocity = direction * move_speed
+	if nav_agent == null:
+		if not can_see_player() or distance_to_player() > attack_range * 1.5:
+			change_state(State.HEAL)
+		return
 
-	if !can_see_player() or distance_to_player() > attack_range * 1.5:
+	if has_cover_position and global_position.distance_to(cover_position) <= 12.0 and is_hidden_from_player(global_position):
 		change_state(State.HEAL)
 
 func process_heal(_delta: float) -> void:
 	velocity = Vector2.ZERO
-	if can_see_player():
+	if not is_hidden_from_player(global_position):
 		if is_low_health():
 			change_state(State.COVER)
 		else:
@@ -161,6 +334,17 @@ func change_state(new_state: State) -> void:
 
 	current_state = new_state
 	state_timer.stop()
+	nav_refresh_timer = 0.0
+	_has_nav_target = false
+	if new_state != State.ATTACK:
+		if weapon != null or new_state == State.DEAD:
+			cancel_warning()
+		has_firing_position = false
+	_position_timer = 0.0
+	_position_stall_time = 0.0
+	if new_state == State.COVER:
+		has_cover_position = false
+		cover_refresh_timer = 0.0
 
 	match current_state:
 		State.IDLE: print("State -> IDLE")
@@ -173,10 +357,7 @@ func change_state(new_state: State) -> void:
 		State.DEAD: print("State -> DEAD")
 
 func apply_ai_scaling() -> void:
-	if UpgradeManager != null:
-		ai_level = UpgradeManager.get_current_ai_level()
-
-	ai_level = clamp(ai_level, 1, 10)
+	ai_level = clampi(ai_level, 1, UpgradeManager.MAX_TIER)
 	var hp_mult: float = AI_HEALTH_MULTIPLIERS[ai_level] if ai_level < AI_HEALTH_MULTIPLIERS.size() else 1.5
 	var dmg_mult: float = AI_DAMAGE_MULTIPLIERS[ai_level] if ai_level < AI_DAMAGE_MULTIPLIERS.size() else 1.5
 
@@ -202,11 +383,17 @@ func is_low_health() -> bool:
 	return current_health <= max_health * low_health_percent
 
 func get_chase_direction() -> Vector2:
-	if ai_level >= 9:
-		var flank_direction = get_flank_direction()
-		if flank_direction.length_squared() > 0.0:
+	if nav_agent == null and ai_level >= 9:
+		return get_flank_direction()
+	if ai_level >= 9 and navigation_is_ready() and can_see_player():
+		var flank_direction := get_flank_direction()
+		var step := flank_direction * 24.0
+		var next_position := global_position + step
+		var on_mesh := NavigationServer2D.map_get_closest_point(nav_agent.get_navigation_map(), next_position)
+		if on_mesh.distance_to(next_position) < 1.0 and not test_move(global_transform, step):
+			_has_nav_target = false
 			return flank_direction
-	return global_position.direction_to(player_ref.global_position)
+	return navigate_toward(player_ref.global_position)
 
 func get_flank_direction() -> Vector2:
 	var to_player = global_position.direction_to(player_ref.global_position)
@@ -222,19 +409,220 @@ func strafe_around_player() -> void:
 		strafe_direction *= -1
 
 func get_cover_direction() -> Vector2:
-	var best_cover: Node2D = null
-	var best_distance := INF
-	for cover in get_tree().get_nodes_in_group("Cover"):
-		if not cover is Node2D:
-			continue
-		var distance = global_position.distance_to(cover.global_position)
-		if distance < best_distance:
-			best_distance = distance
-			best_cover = cover
+	if nav_agent == null:
+		return player_ref.global_position.direction_to(global_position)
+	if cover_refresh_timer <= 0.0:
+		cover_refresh_timer = 1.0
+		choose_reachable_cover()
+	if has_cover_position:
+		return navigate_toward(cover_position)
+	# With no safe destination, remain in combat instead of running into a wall.
+	if can_see_player():
+		fire_weapon()
+	return Vector2.ZERO
 
-	if best_cover:
-		return global_position.direction_to(best_cover.global_position)
-	return player_ref.global_position.direction_to(global_position)
+func navigation_is_ready() -> bool:
+	return nav_agent != null and NavigationServer2D.map_get_iteration_id(nav_agent.get_navigation_map()) > 0
+
+func navigate_toward(destination: Vector2) -> Vector2:
+	if nav_agent == null:
+		return global_position.direction_to(destination)
+	if not navigation_is_ready():
+		return Vector2.ZERO
+	if not _has_nav_target or nav_refresh_timer <= 0.0:
+		var first_target := not _has_nav_target
+		if not _has_nav_target or _nav_target.distance_to(destination) > 8.0:
+			nav_agent.target_position = destination
+			_nav_target = destination
+			_has_nav_target = true
+		# Offset subsequent refreshes for enemies activated in the same frame.
+		nav_refresh_timer = randf_range(path_refresh_interval * 0.5, path_refresh_interval) if first_target else path_refresh_interval
+	var next_point := nav_agent.get_next_path_position()
+	if nav_agent.is_navigation_finished():
+		return Vector2.ZERO
+	return global_position.direction_to(next_point)
+
+func path_to_position(destination: Vector2) -> PackedVector2Array:
+	if not navigation_is_ready():
+		return PackedVector2Array()
+	var map := nav_agent.get_navigation_map()
+	var closest := NavigationServer2D.map_get_closest_point(map, destination)
+	if closest.distance_to(destination) > 8.0:
+		return PackedVector2Array()
+	var path := NavigationServer2D.map_get_path(map, global_position, closest, true, nav_agent.navigation_layers)
+	if path.is_empty() or path[path.size() - 1].distance_to(closest) > 4.0:
+		return PackedVector2Array()
+	return path
+
+func choose_reachable_cover() -> void:
+	if has_cover_position and is_hidden_from_player(cover_position) and not path_to_position(cover_position).is_empty():
+		return
+	has_cover_position = false
+	if not navigation_is_ready() or not player_exists():
+		return
+	var candidates: Array[Vector2] = []
+	for cover in get_tree().get_nodes_in_group("Cover"):
+		if cover is Node2D and global_position.distance_to(cover.global_position) <= cover_search_radius:
+			candidates.append(cover.global_position)
+	# Existing levels have no cover markers. Sample sheltered walkable positions.
+	for radius_fraction in [0.3, 0.6, 1.0]:
+		for index in range(16):
+			var sample: Vector2 = global_position + Vector2.RIGHT.rotated(TAU * index / 16.0) * cover_search_radius * radius_fraction
+			var point := NavigationServer2D.map_get_closest_point(nav_agent.get_navigation_map(), sample)
+			if point.distance_to(sample) < 32.0:
+				candidates.append(point)
+	var best_length := INF
+	for candidate in candidates:
+		if not is_hidden_from_player(candidate):
+			continue
+		var path := path_to_position(candidate)
+		if path.is_empty():
+			continue
+		var length := 0.0
+		for index in range(1, path.size()):
+			length += path[index - 1].distance_to(path[index])
+		if length < best_length:
+			best_length = length
+			cover_position = candidate
+			has_cover_position = true
+
+func is_hidden_from_player(point: Vector2) -> bool:
+	if not player_exists():
+		return false
+	return not environment_ray(player_ref.global_position, point).is_empty()
+
+func environment_ray(start: Vector2, end: Vector2) -> Dictionary:
+	var frame := Engine.get_physics_frames()
+	if _cover_ray_frame != frame:
+		_cover_ray_frame = frame
+		_cover_ray_exclusions = [get_rid(), player_ref.get_rid()]
+		for enemy in get_tree().get_nodes_in_group("Enemies"):
+			if enemy is CollisionObject2D and enemy != self:
+				_cover_ray_exclusions.append(enemy.get_rid())
+	var query := PhysicsRayQueryParameters2D.create(start, end, wall_collision_mask, _cover_ray_exclusions)
+	query.hit_from_inside = true
+	return get_world_2d().direct_space_state.intersect_ray(query)
+
+func is_in_doorway(point: Vector2) -> bool:
+	var forward := point.direction_to(player_ref.global_position)
+	var side := forward.orthogonal() * doorway_half_width
+	# Probe ahead and behind too, so stopping just past a jamb still counts.
+	for offset in [-24.0, 0.0, 24.0]:
+		var center: Vector2 = point + forward * offset
+		if not environment_ray(center, center + side).is_empty() and not environment_ray(center, center - side).is_empty():
+			return true
+	return false
+
+func firing_position_is_free(point: Vector2) -> bool:
+	for ally in get_tree().get_nodes_in_group("Enemies"):
+		if ally == self or not ally is Node2D or ally.is_queued_for_deletion():
+			continue
+		if point.distance_to(ally.global_position) < firing_position_spacing:
+			return false
+		if ally.get("has_firing_position") == true and point.distance_to(ally.firing_position) < firing_position_spacing:
+			return false
+	return true
+
+func _can_continue_attack() -> bool:
+	# Only an already-alert attacker can keep firing into flimsy cover.
+	# Ordinary detection, retreat and navigation still treat it as solid.
+	var hit := environment_ray(global_position, player_ref.global_position)
+	return hit.is_empty() or (weapon != null and hit.collider.is_in_group("CombatCover"))
+
+func shot_segment_is_clear(start: Vector2, end: Vector2, allow_cover := false) -> bool:
+	var mask := wall_collision_mask | collision_mask | player_detector.collision_mask
+	var query := PhysicsRayQueryParameters2D.create(start, end, mask, [get_rid(), player_ref.get_rid()])
+	query.hit_from_inside = true
+	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	return hit.is_empty() or (allow_cover and hit.collider.is_in_group("CombatCover"))
+
+func has_clear_firing_line() -> bool:
+	if not player_exists() or weapon == null:
+		return false
+	var direction := get_aim_direction()
+	var origin: Vector2 = weapon.global_position
+	if weapon.muzzle:
+		origin += (weapon.muzzle.position * weapon.global_scale).rotated(direction.angle())
+	if not shot_segment_is_clear(global_position, origin):
+		return false
+	var count := 1
+	var spread := 0.0
+	if weapon.stats and weapon.stats.fire_pattern == WeaponStats.FirePattern.SHOTGUN:
+		count = maxi(1, weapon.stats.number_of_projectiles)
+		spread = deg_to_rad(weapon.stats.spread_angle)
+	# Check each actual pellet direction, with a small projectile-width margin.
+	for index in range(count):
+		var angle := 0.0 if count == 1 else -spread * 0.5 + spread * index / (count - 1)
+		var shot := direction.rotated(angle)
+		for margin in [-4.0, 0.0, 4.0]:
+			var start: Vector2 = origin + shot.orthogonal() * margin
+			if not shot_segment_is_clear(start, start + shot * origin.distance_to(player_ref.global_position), true):
+				return false
+	return true
+
+func choose_firing_position() -> void:
+	has_firing_position = false
+	if not navigation_is_ready():
+		return
+	var forward := global_position.direction_to(player_ref.global_position)
+	var side := forward.orthogonal()
+	var candidates: Array[Vector2] = []
+	for advance in [64.0, 112.0, 160.0]:
+		for lateral in [0.0, -48.0, 48.0, -96.0, 96.0]:
+			candidates.append(global_position + forward * advance + side * lateral)
+	for lateral in [-64.0, 64.0, -112.0, 112.0]:
+		candidates.append(global_position + side * lateral)
+	var best_cost := INF
+	for candidate in candidates:
+		var distance := candidate.distance_to(player_ref.global_position)
+		if distance > attack_range or distance < minf(minimum_range, attack_range * 0.5):
+			continue
+		if not firing_position_is_free(candidate) or is_in_doorway(candidate):
+			continue
+		if not shot_segment_is_clear(candidate, player_ref.global_position):
+			continue
+		var path := path_to_position(candidate)
+		if path.is_empty():
+			continue
+		var cost := 0.0
+		for index in range(1, path.size()):
+			cost += path[index - 1].distance_to(path[index])
+		if cost < best_cost:
+			best_cost = cost
+			firing_position = candidate
+			has_firing_position = true
+	_has_nav_target = false
+	_position_stall_time = 0.0
+	_position_last_location = global_position
+
+func move_to_firing_position(delta: float) -> bool:
+	if nav_agent == null:
+		return false
+	if has_firing_position and global_position.distance_to(firing_position) <= 10.0:
+		has_firing_position = false
+	if _position_timer <= 0.0:
+		_position_timer = firing_position_interval
+		var needs_space := is_in_doorway(global_position) or not firing_position_is_free(global_position) or not has_clear_firing_line()
+		if has_firing_position:
+			if not firing_position_is_free(firing_position) or not shot_segment_is_clear(firing_position, player_ref.global_position) or is_in_doorway(firing_position) or path_to_position(firing_position).is_empty():
+				has_firing_position = false
+		if needs_space and not has_firing_position:
+			choose_firing_position()
+	if has_firing_position:
+		if global_position.distance_to(_position_last_location) < 0.25:
+			_position_stall_time += delta
+		else:
+			_position_stall_time = 0.0
+		_position_last_location = global_position
+		if _position_stall_time > 0.8:
+			has_firing_position = false
+			_position_timer = 0.0
+		velocity = navigate_toward(firing_position) * move_speed
+		return true
+	if is_in_doorway(global_position) and distance_to_player() > minimum_range:
+		velocity = navigate_toward(player_ref.global_position) * move_speed
+		return true
+	return false
 
 func try_dodge_projectile() -> bool:
 	if ai_level < 7 or !player_exists():
@@ -265,64 +653,32 @@ func find_incoming_projectile() -> Area2D:
 	return null
 
 func can_see_player() -> bool:
-	if !player_exists():
-		return false
-	
-	player_detector.target_position = to_local(player_ref.global_position)
-	player_detector.force_raycast_update()
-	
-	var collider = player_detector.get_collider()
-	
-	if collider != null:
-		if collider == player_ref or collider.owner == player_ref:
-			return true
-			
-	return false
+	return player_exists() and not is_hidden_from_player(global_position)
 
-func roll_weapon_rarity() -> String:
-	var roll: float = randf() # Rolls a number between 0.00 and 1.00
-	
-	if roll <= 0.50:
-		return "Common"      # 50% chance
-	elif roll <= 0.75:
-		return "Uncommon"    # 25% chance
-	elif roll <= 0.90:
-		return "Rare"        # 15% chance
-	elif roll <= 0.97:
-		return "Epic"        # 7% chance
-	elif roll <= 0.995:
-		return "Legendary"   # 2.5% chance
-	else:
-		return "Mythic"      # 0.5% chance
+func cancel_warning() -> void:
+	_warning_elapsed = 0.0
+	attack_warning.hide()
 
+func warning_complete(delta: float) -> bool:
+	if attack_warning.visible:
+		_warning_elapsed += delta
+	attack_warning.show_progress(_warning_elapsed / warning_duration)
+	return _warning_elapsed >= warning_duration
 
-func equip_random_weapon() -> void:
-	var rarity_folder: String = roll_weapon_rarity()
-	
-	var folder_path: String = "res://PerryParry/resources/weapons/" + rarity_folder + "/"
-	var dir = DirAccess.open(folder_path)
-	
-	if dir:
-		var files = dir.get_files()
-		var weapon_files = []
-		
-		for file in files:
-			if file.ends_with(".tres") or file.ends_with(".tres.remap"):
-				weapon_files.append(file.replace(".remap", ""))
-		
-		if weapon_files.size() > 0:
-			var random_file = weapon_files[randi() % weapon_files.size()]
-			var weapon_stats = load(folder_path + random_file)
-			
-			if weapon_stats and weapon != null:
-				weapon.stats = weapon_stats
-				weapon.wielder = self
-				weapon._ready() 
-	else:
-		printerr("Enemy AI Error: Could not open weapon folder at ", folder_path)
+func prepare_shot(delta: float) -> void:
+	# Overlap the cooldown tail, but always give a fresh tell after interruption.
+	var waiting := not can_attack and (attack_cooldown_remaining <= 0.0 or attack_cooldown_remaining > warning_duration)
+	if waiting or not weapon.can_fire() or not has_clear_firing_line():
+		cancel_warning()
+		return
+	if warning_complete(delta) and can_attack:
+		cancel_warning()
+		fire_weapon()
 
 func fire_weapon() -> void:
-	if not can_attack or not player_exists() or weapon == null:
+	if not can_attack or stun_timer > 0.0 or current_state == State.DEAD or not player_exists() or weapon == null:
+		return
+	if not weapon.can_fire() or not has_clear_firing_line():
 		return
 		
 	can_attack = false
@@ -336,12 +692,12 @@ func fire_weapon() -> void:
 	
 	if weapon.has_method("fire_weapon"):
 		weapon.fire_weapon(direction, self)
+		if role == Roles.Kind.SKIRMISHER:
+			strafe_direction *= -1
 	if ai_level >= 6 and burst_shots_remaining > 0:
 		burst_shots_remaining -= 1
 	
-	# Start cooldown timer dynamically
-	await get_tree().create_timer(attack_cooldown).timeout
-	can_attack = true
+	attack_cooldown_remaining = attack_cooldown
 
 func get_aim_direction() -> Vector2:
 	if ai_level < 8 or player_ref == null:
@@ -361,7 +717,7 @@ func get_aim_direction() -> Vector2:
 @export var death_sound: AudioStream = preload("res://PerryParry/assets/audio/player/die.mp3")
 
 func play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
-	if stream == null or get_tree() == null or get_tree().current_scene == null:
+	if stream == null or not MusicManager.can_play() or get_tree() == null or get_tree().current_scene == null:
 		return
 	var sfx_player = AudioStreamPlayer2D.new()
 	sfx_player.stream = stream
@@ -372,12 +728,19 @@ func play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
 	sfx_player.play()
 	sfx_player.finished.connect(sfx_player.queue_free)
 
-func take_damage(amount: int) -> void:
+func receive_damage(amount: int, source: Node) -> void:
+	take_damage(amount, source)
+
+func take_damage(amount: int, source: Node = null) -> void:
 	if current_state == State.DEAD:
 		return
 
-	current_health -= amount
-	play_hurt_animation()
+	if amount <= 0:
+		return
+	_damage_source = source
+	current_health -= roundi(amount * (1.3 if vulnerable_timer > 0.0 else 1.0))
+	if freeze_timer <= 0.0:
+		play_hurt_animation()
 	play_sfx(hit_sound, randf_range(1.15, 1.35))
 
 	if health_bar: health_bar.value = current_health
@@ -386,10 +749,12 @@ func take_damage(amount: int) -> void:
 		die()
 		return
 
-	# Flash Red
-	modulate = Color.RED
-	await get_tree().create_timer(0.08).timeout
-	modulate = Color.WHITE
+	if freeze_timer <= 0.0:
+		modulate = Color.RED
+		await get_tree().create_timer(0.08, false).timeout
+		modulate = Color.WHITE
+		if current_state == State.DEAD:
+			return
 
 	if is_low_health():
 		change_state(State.COVER)
@@ -398,7 +763,14 @@ func take_damage(amount: int) -> void:
 		change_state(State.CHASE)
 
 func die():
+	if current_state == State.DEAD:
+		return
+	if freeze_timer > 0.0:
+		_thaw()
 	change_state(State.DEAD)
+	defeated.emit()
+	if is_instance_valid(_damage_source) and _damage_source.has_method("on_enemy_killed"):
+		_damage_source.on_enemy_killed(self)
 	remove_from_group("Enemies")
 	play_sfx(death_sound, randf_range(0.85, 1.05))
 
@@ -431,13 +803,13 @@ func die():
 			print("Weapon Dropped!")
 			drop.global_position = global_position
 			if "stats" in weapon:
-				drop.stats = weapon.stats
+				drop.stats = drop_stats if role == Roles.Kind.SENTRY else weapon.stats
 			get_tree().current_scene.call_deferred("add_child", drop)
 
 	call_deferred("queue_free")
 
 func _on_state_timer_timeout() -> void:
-	if current_state != State.HEAL:
+	if current_state != State.HEAL or stun_timer > 0.0:
 		return
 
 	current_health = clamp(current_health + heal_amount, 0, max_health)
@@ -449,6 +821,8 @@ func _on_state_timer_timeout() -> void:
 
 
 func update_animation() -> void:
+	if freeze_timer > 0.0:
+		return
 	if animated_sprite == null or not animated_sprite.has_method("play"):
 		return
 

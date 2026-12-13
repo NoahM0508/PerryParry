@@ -1,0 +1,42 @@
+[gd_scene format=3 uid="uid://bq3iamb16v7ru"]
+
+[ext_resource type="Script" uid="uid://bmmofdgu6ornt" path="res://PerryParry/scripts/dungeon_generator.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://djkh2xkatkljh" path="res://PerryParry/assets/tiles/Dungeon/free D.png" id="2"]
+[ext_resource type="PackedScene" uid="uid://cra074shg8hv" path="res://PerryParry/scenes/Perry.tscn" id="3"]
+[ext_resource type="PackedScene" uid="uid://bpy8vtqt0wkqb" path="res://PerryParry/scenes/pause_menu.tscn" id="4"]
+[ext_resource type="Script" uid="uid://ddedf24gdf66g" path="res://PerryParry/scripts/level_navigation.gd" id="5"]
+
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = ExtResource("2")
+texture_region_size = Vector2i(32, 32)
+1:2/0 = 0
+2:2/0 = 0
+6:3/0 = 0
+6:3/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)
+2:8/0 = 0
+2:8/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)
+
+[sub_resource type="TileSet" id="tiles"]
+tile_size = Vector2i(32, 32)
+physics_layer_0/collision_layer = 1
+sources/0 = SubResource("atlas")
+
+[node name="GeneratedDungeon" type="Node2D" unique_id=133528489]
+script = ExtResource("1")
+
+[node name="Geometry" type="Node2D" parent="." unique_id=2077182828]
+
+[node name="Tiles" type="TileMapLayer" parent="Geometry" unique_id=987731957]
+tile_set = SubResource("tiles")
+
+[node name="LevelNavigation" type="NavigationRegion2D" parent="." unique_id=1930044449]
+script = ExtResource("5")
+geometry_root_path = NodePath("../Geometry")
+
+[node name="Perry" parent="." unique_id=425739268 instance=ExtResource("3")]
+position = Vector2(336, 272)
+
+[node name="Camera2D" type="Camera2D" parent="Perry" unique_id=731159614]
+zoom = Vector2(2.5, 2.5)
+
+[node name="PauseMenu" parent="Perry/Camera2D" unique_id=849382537 instance=ExtResource("4")]

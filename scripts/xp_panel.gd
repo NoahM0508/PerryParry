@@ -5,6 +5,9 @@ extends PanelContainer
 
 var player
 
+func _ready() -> void:
+	preload("res://PerryParry/scripts/upgrade_skin.gd").panel(self)
+
 func set_player(p):
 	player = p
 

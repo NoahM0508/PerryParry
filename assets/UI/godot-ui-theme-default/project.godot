@@ -1,0 +1,25 @@
+﻿config_version=5
+
+[application]
+
+config/name="Gen XIA UI Theme"
+config/description="A Godot 4 Theme built from the Gen XIA Pixels UI kit. Free."
+run/main_scene="res://demo.tscn"
+config/features=PackedStringArray("4.2", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=640
+window/size/viewport_height=400
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[gui]
+
+theme/custom="res://theme/gen_xia_theme.tres"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+renderer/rendering_method="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.09, 0.08, 0.12, 1)

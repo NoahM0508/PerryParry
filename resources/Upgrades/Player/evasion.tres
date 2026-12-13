@@ -7,7 +7,7 @@
 script = ExtResource("1_8s6uw")
 id = "evasion"
 title = "Evasion"
-description = "Gives a percentage chance to completely dodge an enemy attack."
+description = "Adds evasion rating, increasing the chance to completely dodge damage with diminishing returns. 50 rating gives 50% dodge chance."
 icon = ExtResource("1_7eb2x")
 stat_name = "evasion"
 increase_amount = 2.5

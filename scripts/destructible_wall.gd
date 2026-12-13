@@ -12,6 +12,16 @@ signal destroyed(wall: DestructibleWall)
 
 var current_health: int
 var is_broken: bool = false
+var _demolition_kill: bool = false
+
+func receive_damage(amount: int, source: Node) -> void:
+	if is_broken:
+		return
+	var stats = source.get("combat_stats") if is_instance_valid(source) else null
+	var demolition: bool = stats != null and stats.has_demolitionist
+	var final_damage := amount * (3 if demolition else 1)
+	_demolition_kill = demolition and final_damage >= current_health
+	take_damage(final_damage)
 
 func _ready() -> void:
 	current_health = max_health
@@ -46,6 +56,16 @@ func destroy() -> void:
 	if is_broken:
 		return
 	is_broken = true
+	var fx := preload("res://PerryParry/scripts/pixel_fx.gd")
+	fx.burst(self, global_position, fx.BREAK, 48, Color("ffd5ad"))
+	if _demolition_kill and get_tree().current_scene != null:
+		var shard = load("res://PerryParry/scenes/xp_shard.tscn").instantiate()
+		shard.xp_amount = 20
+		var parent := get_tree().current_scene
+		shard.position = parent.to_local(global_position) if parent is Node2D else global_position
+		parent.call_deferred("add_child", shard)
+	# Exclude the broken body from navigation geometry during its death delay.
+	set_deferred("collision_layer", 0)
 
 	if collision_shape:
 		collision_shape.set_deferred("disabled", true)
@@ -54,6 +74,9 @@ func destroy() -> void:
 		animated_sprite.frame = 3
 
 	destroyed.emit(self)
+	for region in get_tree().get_nodes_in_group("LevelNavigation"):
+		if region.contains_geometry(self):
+			region.call_deferred("request_rebake")
 
 	if destroy_delay > 0.0:
 		await get_tree().create_timer(destroy_delay).timeout

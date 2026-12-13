@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://mh3bfx8oictt"
+
+[deps]
+
+files=["res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.category.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.file.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.sheet.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.sheet.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.cell.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.cell.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.frames.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.fps.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.duration.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.loop.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.anchor.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.anchor.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.hit.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.directions.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.blend.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.tag.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.note.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.tileable.translation"]
+
+source_file="res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.csv"
+dest_files=["res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.category.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.file.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.sheet.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.sheet.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.cell.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.cell.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.frames.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.fps.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.duration.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.loop.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.anchor.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.anchor.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.hit.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.directions.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.blend.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.tag.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.note.translation", "res://PerryParry/assets/Bullets/PixelProjectiles/Data/fx_database.tileable.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

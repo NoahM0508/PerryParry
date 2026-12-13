@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" uid="uid://hx03wystig8u" path="res://PerryParry/scenes/destructible_wall.tscn" id="6_347i4"]
 [ext_resource type="Script" uid="uid://b1lq3daev3r2g" path="res://PerryParry/scripts/run_director.gd" id="7_6nq8p"]
 [ext_resource type="PackedScene" uid="uid://57geme2050pk" path="res://PerryParry/scenes/Enemy.tscn" id="8_edwr1"]
+[ext_resource type="Script" uid="uid://ddedf24gdf66g" path="res://PerryParry/scripts/level_navigation.gd" id="navigation_script"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_u1yh3"]
 texture = ExtResource("1_d5wpn")
@@ -150,6 +151,9 @@ sources/0 = SubResource("TileSetAtlasSource_u1yh3")
 size = Vector2(23.5, 27.875)
 
 [node name="ArenaRoom1" type="Node2D" unique_id=1735425691]
+
+[node name="LevelNavigation" type="NavigationRegion2D" parent="." unique_id=2084294204]
+script = ExtResource("navigation_script")
 
 [node name="TileMap" type="TileMap" parent="." unique_id=1715645218]
 tile_set = SubResource("TileSet_m2va7")

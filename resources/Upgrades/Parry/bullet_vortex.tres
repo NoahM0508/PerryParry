@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3 uid="uid://cxw4o0ib8rong"]
+
+[ext_resource type="Script" uid="uid://ddvlfj2nro4gv" path="res://PerryParry/scripts/UpgradeData.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://rglfbihs412h" path="res://PerryParry/assets/Icons/ParryIcon.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "bullet_vortex"
+title = "Bullet Vortex"
+description = "While parrying, pulls enemy projectiles within 120 pixels toward the guard cone. Walls still block the pull."
+type = 1
+icon = ExtResource("2")
+max_level = 1
+repeatable = false
+scales_with_rarity = false
+stat_name = "bullet_vortex"

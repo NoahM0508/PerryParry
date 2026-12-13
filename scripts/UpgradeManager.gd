@@ -1,9 +1,68 @@
 extends Node
 
+signal difficulty_changed(tier: int, progress: int)
+const KILLS_PER_TIER := 6
+const MAX_TIER := 10
+
 # List of every upgrade in the game
 var player_upgrades: Array[UpgradeData] = []
 var parry_upgrades: Array[UpgradeData] = []
 var core_upgrades: Array[UpgradeData] = []
+
+const BUILDS := ["Perry", "Guardian", "Runner"]
+enum Build { PERRY, GUARDIAN, RUNNER }
+const ABILITY_NAMES := ["Echo", "Aegis", "Slipstream"]
+const ABILITY_ICONS := [
+	preload("res://PerryParry/assets/Icons/BulletDupe.png"),
+	preload("res://PerryParry/assets/Icons/armor.png"),
+	preload("res://PerryParry/assets/Icons/Evasion.png")
+]
+const BUILD_TINTS := [Color.WHITE, Color("87edff"), Color("ffd175")]
+const BUILD_PASSIVES := [
+	"Perfect projectile parries fire a second shot for 40% damage.  /  0.6s cooldown",
+	"Parries bank 6 shield, up to 20.  /  +20 HP, -15 speed",
+	"Parries refund 0.35s of dash cooldown. Dashing grants +25% speed for 1s.  /  -15 HP, +25 speed"
+]
+var build_index := 0
+var disabled_cards := {}
+const PROFILE := "user://build.cfg"
+
+func set_card_enabled(data: UpgradeData, enabled: bool) -> bool:
+	if data.type == UpgradeData.UpgradeType.CORE:
+		return false
+	if enabled:
+		disabled_cards.erase(data.id)
+	elif not disabled_cards.has(data.id):
+		var pool := get_pool(data.type)
+		if pool.filter(func(card): return not disabled_cards.has(card.id)).size() <= 6:
+			return false
+		disabled_cards[data.id] = true
+	return true
+
+func load_build(path := PROFILE) -> void:
+	var profile := ConfigFile.new()
+	build_index = 0
+	disabled_cards.clear()
+	if profile.load(path) != OK:
+		return
+	var choice = profile.get_value("build", "class", 0)
+	if typeof(choice) == TYPE_INT and choice >= 0 and choice < BUILDS.size():
+		build_index = choice
+	var exclusions = profile.get_value("build", "disabled", [])
+	if exclusions is Array:
+		for data in player_upgrades + parry_upgrades:
+			if data.id in exclusions:
+				set_card_enabled(data, false)
+
+func save_build(path := PROFILE) -> Error:
+	var profile := ConfigFile.new()
+	profile.set_value("build", "class", build_index)
+	profile.set_value("build", "disabled", disabled_cards.keys())
+	return profile.save(path)
+
+@export var starting_rerolls: int = 1
+@export var skip_heal_amount: int = 25
+var rerolls_remaining: int = 1
 
 # Rarity weights
 const RARITY_WEIGHTS = {
@@ -31,8 +90,8 @@ func load_upgrade_folder(path: String):
 	var file = dir.get_next()
 
 	while file != "":
-		if !dir.current_is_dir() and file.ends_with(".tres"):
-			var upgrade = load(path + file)
+		if !dir.current_is_dir() and (file.ends_with(".tres") or file.ends_with(".tres.remap")):
+			var upgrade = load(path + file.trim_suffix(".remap"))
 			if upgrade is UpgradeData:
 				match upgrade.type:
 					UpgradeData.UpgradeType.PLAYER:
@@ -45,6 +104,7 @@ func load_upgrade_folder(path: String):
 	dir.list_dir_end()
 
 func _ready():
+	rerolls_remaining = starting_rerolls
 	load_upgrade_folder("res://PerryParry/resources/Upgrades/Player/")
 	load_upgrade_folder("res://PerryParry/resources/Upgrades/Parry/")
 	load_upgrade_folder("res://PerryParry/resources/Upgrades/Core/")
@@ -75,7 +135,8 @@ func get_pool(type: UpgradeData.UpgradeType) -> Array[UpgradeData]:
 	match type:
 		UpgradeData.UpgradeType.PLAYER: return player_upgrades
 		UpgradeData.UpgradeType.PARRY: return parry_upgrades
-		UpgradeData.UpgradeType.CORE: return core_upgrades
+		UpgradeData.UpgradeType.CORE:
+			return core_upgrades.filter(func(card): return card.class_index in [-1, build_index])
 	push_error("Unknown UpgradeType: %s" % [type])
 	return []
 
@@ -91,7 +152,7 @@ func get_owned_upgrades(type: UpgradeData.UpgradeType, upgrades: PlayerUpgrades)
 	var dictionary := get_dictionary(type, upgrades)
 	var pool := get_pool(type)
 	for upgrade in pool:
-		if dictionary.has(upgrade.id):
+		if int(dictionary.get(upgrade.id, 0)) > 0:
 			owned.append(upgrade)
 	return owned
 
@@ -100,13 +161,13 @@ func get_available_upgrades(type: UpgradeData.UpgradeType, upgrades: PlayerUpgra
 	var dictionary := get_dictionary(type, upgrades)
 	var pool := get_pool(type)
 	for upgrade in pool:
-		if !dictionary.has(upgrade.id):
+		if (upgrades.debug_unlimited or not disabled_cards.has(upgrade.id)) and int(dictionary.get(upgrade.id, 0)) <= 0:
 			available.append(upgrade)
 	return available
 
 func get_candidate_pool(type: UpgradeData.UpgradeType, upgrades: PlayerUpgrades) -> Array[UpgradeData]:
 	var owned = get_owned_upgrades(type, upgrades)
-	if get_used_slots(type, upgrades) < 6:
+	if upgrades.debug_unlimited or type == UpgradeData.UpgradeType.CORE or get_used_slots(type, upgrades) < upgrades.max_upgrade_slots:
 		owned.append_array(get_available_upgrades(type, upgrades))
 	return owned
 
@@ -114,7 +175,9 @@ func remove_maxed(pool: Array[UpgradeData], upgrades: PlayerUpgrades) -> Array[U
 	var filtered : Array[UpgradeData] = []
 	for upgrade in pool:
 		var level = upgrades.get_upgrade_level(upgrade.id, upgrade.type)
-		if upgrade.stat_name == "parry_accuracy" or level < upgrade.max_level:
+		if not upgrade.repeatable and level > 0:
+			continue
+		if upgrades.debug_unlimited or upgrade.uncapped or level < upgrade.max_level:
 			filtered.append(upgrade)
 	return filtered
 
@@ -132,44 +195,71 @@ func roll_rarity() -> UpgradeData.Rarity:
 func build_card(upgrade: UpgradeData, upgrades: PlayerUpgrades) -> UpgradeCardData:
 	var card := UpgradeCardData.new()
 	card.upgrade = upgrade
-	card.rarity = roll_rarity()
+	card.rarity = UpgradeData.Rarity.MYTHIC if upgrades.debug_unlimited else roll_rarity()
 	card.current_level = upgrades.get_upgrade_level(upgrade.id, upgrade.type)
 	card.next_level = card.current_level + 1
-	card.rarity_multiplier = RARITY_MULTIPLIERS[card.rarity]
-	card.bonus_amount = upgrade.increase_amount * card.rarity_multiplier
+	card.bonus_amount = upgrade.bonus_for(card.rarity, RARITY_MULTIPLIERS[card.rarity])
+	card.rarity_multiplier = card.bonus_amount / upgrade.increase_amount if upgrade.increase_amount else 1.0
 	return card
 
 func generate_player_cards(upgrades: PlayerUpgrades) -> Array[UpgradeCardData]:
-	var cards : Array[UpgradeCardData] = []
-	var pool: Array[UpgradeData] = []
-
-	pool.append_array(get_candidate_pool(UpgradeData.UpgradeType.PLAYER, upgrades))
-
-	pool.append_array(get_candidate_pool(UpgradeData.UpgradeType.CORE, upgrades))
-
-	pool = remove_maxed(pool, upgrades)
-	pool.shuffle()
-
-	while cards.size() < 3 and pool.size() > 0:
-		var upgrade = pool.pop_front()
-		cards.append(build_card(upgrade, upgrades))
-	return cards
+	return generate_cards(upgrades, "player")
 
 func generate_parry_cards(upgrades: PlayerUpgrades) -> Array[UpgradeCardData]:
-	var cards : Array[UpgradeCardData] = []
-	var pool: Array[UpgradeData] = []
+	return generate_cards(upgrades, "parry")
 
-	pool.append_array(get_candidate_pool(UpgradeData.UpgradeType.PARRY, upgrades))
-
+func generate_cards(upgrades: PlayerUpgrades, pool_type: String, previous: Array[UpgradeCardData] = []) -> Array[UpgradeCardData]:
+	var cards: Array[UpgradeCardData] = []
+	if upgrades == null or pool_type not in ["player", "parry"]:
+		return cards
+	var type := UpgradeData.UpgradeType.PARRY if pool_type == "parry" else UpgradeData.UpgradeType.PLAYER
+	var pool := get_candidate_pool(type, upgrades)
 	pool.append_array(get_candidate_pool(UpgradeData.UpgradeType.CORE, upgrades))
-
 	pool = remove_maxed(pool, upgrades)
 	pool.shuffle()
-
-	while cards.size() < 3 and pool.size() > 0:
-		var upgrade = pool.pop_front()
+	var old_ids: Array[String] = []
+	for card in previous:
+		old_ids.append(card.upgrade.id)
+	var fresh: Array[UpgradeData] = []
+	var fallback: Array[UpgradeData] = []
+	var seen: Array[String] = []
+	for upgrade in pool:
+		if upgrade.id in seen:
+			continue
+		seen.append(upgrade.id)
+		if upgrade.id in old_ids:
+			fallback.append(upgrade)
+		else:
+			fresh.append(upgrade)
+	# Prefer unseen upgrades; a small remaining deck can repeat cards on reroll.
+	fresh.append_array(fallback)
+	for upgrade in fresh:
 		cards.append(build_card(upgrade, upgrades))
+		if cards.size() == 3:
+			break
 	return cards
+
+func reroll_cards(upgrades: PlayerUpgrades, pool_type: String, previous: Array[UpgradeCardData]) -> Array[UpgradeCardData]:
+	if not upgrades.debug_unlimited and rerolls_remaining <= 0:
+		return []
+	var cards := generate_cards(upgrades, pool_type, previous)
+	if not cards.is_empty() and not upgrades.debug_unlimited:
+		rerolls_remaining -= 1
+	return cards
+
+func apply_card(card: UpgradeCardData, upgrades: PlayerUpgrades) -> bool:
+	if card == null or card.upgrade == null or upgrades == null:
+		return false
+	var upgrade := card.upgrade
+	var eligible := remove_maxed(get_candidate_pool(upgrade.type, upgrades), upgrades)
+	var level := upgrades.get_upgrade_level(upgrade.id, upgrade.type)
+	if upgrade not in eligible or card.current_level != level or card.next_level != level + 1:
+		return false
+	var levels := get_dictionary(upgrade.type, upgrades)
+	var bonuses := get_bonus_dictionary(upgrade.type, upgrades)
+	levels[upgrade.id] = level + 1
+	bonuses[upgrade.id] = float(bonuses.get(upgrade.id, 0.0)) + card.bonus_amount
+	return true
 
 func get_upgrade_by_id(id:String) -> UpgradeData:
 	for pool in [player_upgrades, parry_upgrades, core_upgrades]:
@@ -178,6 +268,7 @@ func get_upgrade_by_id(id:String) -> UpgradeData:
 	return null
 
 func apply_all_upgrades(upgrades: PlayerUpgrades, stats: CombatStats):
+	stats.fire_rate_ranks = upgrades.get_upgrade_level("fire_rate", UpgradeData.UpgradeType.PLAYER)
 	# Walk PLAYER, PARRY, and CORE upgrades (previously only PLAYER was applied,
 	# which is why parry/core upgrades like parry_accuracy never had any effect).
 	for type in [UpgradeData.UpgradeType.PLAYER, UpgradeData.UpgradeType.PARRY, UpgradeData.UpgradeType.CORE]:
@@ -187,10 +278,18 @@ func apply_all_upgrades(upgrades: PlayerUpgrades, stats: CombatStats):
 			var amount = bonus_dict[id]
 			var upgrade = get_upgrade_by_id(id)
 
-			if upgrade == null:
+			if upgrade == null or upgrade.class_index not in [-1, build_index]:
 				continue
 
 			apply_single_upgrade(upgrade, amount, stats)
+	var ranks := clampi(stats.parry_accuracy_level, 0, 10)
+	match build_index:
+		Build.GUARDIAN:
+			stats.bonus_max_health += 20 + 2 * ranks
+			stats.bonus_move_speed -= 15
+		Build.RUNNER:
+			stats.bonus_max_health -= 15
+			stats.bonus_move_speed += 25 + 2 * ranks
 
 func apply_single_upgrade(upgrade: UpgradeData, amount: float, stats: CombatStats) -> void:
 	match upgrade.stat_name:
@@ -203,6 +302,7 @@ func apply_single_upgrade(upgrade: UpgradeData, amount: float, stats: CombatStat
 			stats.evasion_chance += amount / 100.0
 		"fire_rate":
 			stats.fire_rate_multiplier += amount
+			stats.magazine_size_multiplier += amount
 		"life_steal":
 			stats.life_steal += amount
 		"max_hp":
@@ -229,12 +329,46 @@ func apply_single_upgrade(upgrade: UpgradeData, amount: float, stats: CombatStat
 		# === CORE UPGRADES ===
 		"parry_accuracy":
 			stats.parry_accuracy_level += int(amount)
+		"resonance":
+			stats.echo_fraction += amount / 100.0
+		"golden_eye":
+			stats.perfect_angle_bonus += amount
+		"rampart":
+			stats.shield_capacity += int(amount)
+		"reforge":
+			stats.shield_gain += int(amount)
+		"long_stride":
+			stats.surge_duration += amount
+		"tailwind":
+			stats.surge_fire_bonus += amount / 100.0
+		"kinetic_battery":
+			stats.kinetic_battery = amount
+		"bullet_vortex":
+			stats.has_bullet_vortex = true
+		"chronoshift":
+			stats.has_chronoshift = true
+		"ricochet":
+			stats.ricochet_bonus = amount
+		"shrapnel_rounds":
+			stats.shrapnel_rank = amount
+		"dash_strike":
+			stats.has_dash_strike = true
+		"heavy_caliber":
+			stats.piercing_bonus += amount
+		"berserker":
+			stats.has_berserker = true
+		"overclocked_chamber":
+			stats.has_overclocked_chamber = true
+		"demolitionist":
+			stats.has_demolitionist = true
 
 # =====================================================
 # PERSISTENT PLAYER & RUN STATE ACROSS SCENE TRANSITIONS
 # =====================================================
 
 var saved_player_data: Dictionary = {}
+var dungeon: Dictionary = {}
+var dungeon_time := 0.0
 var has_saved_data: bool = false
 var return_spawn_position: Vector2 = Vector2.ZERO
 var return_door_id: int = 0
@@ -246,7 +380,15 @@ var current_survival_time: float = 0.0
 var total_kills: int = 0
 var ai_level: int = 1
 
+# Count unpaused gameplay, including time spent inside either trial.
+func _physics_process(delta: float) -> void:
+	if not dungeon.is_empty():
+		dungeon_time += delta
+
 func reset_run_state(player: Node = null) -> void:
+	dungeon.clear()
+	dungeon_time = 0.0
+	rerolls_remaining = starting_rerolls
 	has_saved_data = false
 	saved_player_data.clear()
 	scene_dropped_weapons.clear()
@@ -258,8 +400,11 @@ func reset_run_state(player: Node = null) -> void:
 	current_survival_time = 0.0
 	total_kills = 0
 	ai_level = 1
+	difficulty_changed.emit(ai_level, 0)
 
 	if player != null and player.get("upgrades") != null:
+		if player.has_method("reset_class_ability"):
+			player.reset_class_ability()
 		var upg = player.get("upgrades")
 		if upg.has_method("reset_upgrades"):
 			upg.reset_upgrades()
@@ -268,15 +413,21 @@ func reset_run_state(player: Node = null) -> void:
 
 func record_kill() -> void:
 	total_kills += 1
-	var calc_level: int = clamp(1 + int(total_kills / 6.0), 1, 10)
-	if calc_level != ai_level:
-		ai_level = calc_level
-		print("Global AI Level increased! Current AI Level: ", ai_level)
+	if ai_level < MAX_TIER:
+		ai_level = mini(1 + floori(float(total_kills) / KILLS_PER_TIER), MAX_TIER)
+		difficulty_changed.emit(ai_level, tier_progress())
+
+func tier_progress() -> int:
+	return 0 if ai_level == MAX_TIER else total_kills % KILLS_PER_TIER
 
 func get_current_ai_level() -> int:
 	return ai_level
 
 func record_arena_room_cleared() -> void:
+	if not dungeon.is_empty():
+		if return_door_id not in [1,2] or dungeon.seals.has(return_door_id):
+			return
+		dungeon.seals[return_door_id] = true
 	cleared_arena_rooms_count += 1
 	print("Cleared Arena Room! Total cleared: ", cleared_arena_rooms_count)
 
@@ -290,6 +441,10 @@ func save_player_state(player: Node) -> void:
 		return
 	has_saved_data = true
 	saved_player_data = {
+		"shield": player.get("shield"),
+		"echo_timer": player.get("echo_timer"),
+		"surge_timer": player.get("surge_timer"),
+		"dash_cooldown_timer": player.get("dash_cooldown_timer"),
 		"health": player.get("health"),
 		"max_health": player.get("max_health"),
 		"player_level": player.get("player_level"),
@@ -302,6 +457,9 @@ func save_player_state(player: Node) -> void:
 	}
 
 	if player.get("weapon_inventory") != null:
+		var weapon = player.weapon_holder.get_weapon()
+		if weapon:
+			saved_player_data["ammo"] = weapon.current_ammo
 		var inv = player.weapon_inventory
 		var weapon_slots: Array = []
 		for slot in inv.slots:
@@ -317,6 +475,9 @@ func restore_player_state(player: Node) -> void:
 		player.upgrades = saved_player_data["upgrades"]
 
 	player.set("player_level", saved_player_data.get("player_level", 1))
+	for key in ["shield", "echo_timer", "surge_timer", "dash_cooldown_timer"]:
+		if saved_player_data.get(key) != null:
+			player.set(key, saved_player_data[key])
 	player.set("current_xp", saved_player_data.get("current_xp", 0))
 	player.set("xp_to_next_level", saved_player_data.get("xp_to_next_level", 100))
 	player.set("parry_level", saved_player_data.get("parry_level", 1))

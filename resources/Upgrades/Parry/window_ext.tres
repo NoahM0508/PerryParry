@@ -7,7 +7,7 @@
 script = ExtResource("1_meth4")
 id = "window_extension"
 title = "Window Extension"
-description = "Increases the active frame window by 0.08s to make timing successful parries easier."
+description = "Adds 0.08 seconds of parry time and 8 degrees of guard coverage per power rank. Guard width caps at 160 degrees."
 type = 1
 icon = ExtResource("1_ffljf")
 stat_name = "window_extension"

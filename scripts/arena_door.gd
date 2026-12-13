@@ -15,68 +15,78 @@ signal door_entered(door: ArenaDoor)
 
 func _ready() -> void:
 	add_to_group("Doors")
+	if is_exit_door and not label:
+		label = Label.new()
+		label.position = Vector2(-48,0)
+		label.size.x = 96
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", 9)
+		label.add_theme_constant_override("outline_size", 3)
+		add_child(label)
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
 	update_door_visuals()
 
+var transitioning := false
+
 func update_door_visuals() -> void:
-	if label:
-		if is_boss_door:
-			label.text = "BOSS DOOR " + ("[UNLOCKED]" if is_unlocked else "[LOCKED: Clear 3 Arena Rooms]")
-		elif is_exit_door:
-			label.text = "MAZE EXIT DOOR " + ("[OPEN]" if is_unlocked else "[LOCKED: Defeat Wave]")
-		else:
-			label.text = "ARENA DOOR " + str(door_id) + (" [OPEN]" if is_unlocked else " [ENTER]")
+	if not label:
+		return
+	var seals := UpgradeManager.cleared_arena_rooms_count
+	if is_boss_door:
+		is_unlocked = seals >= 2
+		label.text = "BOSS  |  OPEN" if is_unlocked else "BOSS  |  %d/2 SEALS" % seals
+		if sprite:
+			sprite.modulate = Color.GOLD if is_unlocked else Color.INDIAN_RED
+	elif is_exit_door:
+		label.text = "RETURN" if is_unlocked else "LOCKED"
+		label.modulate = Color("98ffce") if is_unlocked else Color("ff9887")
+	else:
+		var cleared: bool = UpgradeManager.dungeon.get("seals", {}).has(door_id)
+		label.text = "ARENA  |  CLEARED" if cleared else "ARENA  |  ENTER"
+		if sprite:
+			sprite.modulate = Color.GRAY if cleared else Color.AQUAMARINE
 
 func unlock() -> void:
 	is_unlocked = true
 	update_door_visuals()
 
 func _on_body_entered(body: Node) -> void:
-	if not (body.is_in_group("Player") or body.name == "Perry" or body.has_method("execute_parry")):
+	if transitioning or not body.is_in_group("Player"):
 		return
-
-	var director = get_tree().get_first_node_in_group("RunDirector")
-	if is_boss_door:
-		var can_enter: bool = (UpgradeManager.cleared_arena_rooms_count >= 2) if UpgradeManager != null else is_unlocked
-		if can_enter:
-			unlock()
-			change_to_target_scene()
-		else:
-			print("Boss door is locked! Defeat the 2 trial chambers before entering.")
-			var hud = get_tree().get_first_node_in_group("HUD")
-			if hud and hud.has_method("show_banner_message"):
-				hud.show_banner_message("Defeat the 2 trial chambers before entering", Color.RED, 3.0)
-			update_door_visuals()
-	elif is_exit_door:
-		var enemies_remain: bool = get_tree().get_nodes_in_group("Enemies").size() > 0
-		if enemies_remain and not is_unlocked:
-			print("Exit door is locked until all arena enemies are defeated!")
+	var manager = UpgradeManager
+	if is_exit_door:
+		if not is_unlocked:
 			return
-		unlock()
-		change_to_target_scene()
-	else:
-		change_to_target_scene()
+		if not manager.dungeon.is_empty():
+			target_scene_path = "res://PerryParry/scenes/generated_dungeon.tscn"
+	elif is_boss_door:
+		if manager.cleared_arena_rooms_count < 2:
+			var hud = get_tree().get_first_node_in_group("HUD")
+			if hud:
+				hud.show_banner_message("Both arena seals required", Color.INDIAN_RED, 2.0)
+			return
+	elif manager.dungeon.get("seals", {}).has(door_id):
+		return
+	transitioning = true
+	change_to_target_scene.call_deferred()
 
 func change_to_target_scene() -> void:
+	var player = get_tree().get_first_node_in_group("Player")
+	if not is_instance_valid(player) or player.health <= 0:
+		transitioning = false
+		return
 	door_entered.emit(self)
-	UpgradeManager.save_current_scene_state(get_tree().current_scene)
-
-	var players = get_tree().get_nodes_in_group("Player")
-	if players.size() > 0:
-		var p = players[0]
-		UpgradeManager.save_player_state(p)
-		if not is_exit_door:
-			UpgradeManager.return_spawn_position = p.global_position
-			UpgradeManager.target_door_id = door_id
-			UpgradeManager.is_returning_to_maze = false
-		else:
-			UpgradeManager.target_door_id = 0
-			UpgradeManager.is_returning_to_maze = true
-
-	if target_scene != null:
-		get_tree().change_scene_to_packed(target_scene)
-	elif target_scene_path != "":
-		get_tree().change_scene_to_file(target_scene_path)
-	else:
-		print("Door interacted, but no target_scene or target_scene_path assigned!")
+	var manager = UpgradeManager
+	manager.save_current_scene_state(get_tree().current_scene)
+	manager.save_player_state(player)
+	manager.is_returning_to_maze = is_exit_door
+	manager.target_door_id = 0 if is_exit_door else door_id
+	if not is_exit_door:
+		manager.return_door_id = door_id
+		# Perry adds 32px on return. Leave the trigger clear in either direction.
+		manager.return_spawn_position = global_position + Vector2.DOWN * 32
+	var err := get_tree().change_scene_to_packed(target_scene) if target_scene else get_tree().change_scene_to_file(target_scene_path)
+	if err != OK:
+		transitioning = false
+		push_error("Could not enter " + target_scene_path)

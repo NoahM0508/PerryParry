@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://bpo3llmsqsjmi" path="res://PerryParry/scripts/Perry.gd" id="1_dwos7"]
 [ext_resource type="PackedScene" uid="uid://c64xjkaf02y3k" path="res://PerryParry/scenes/weapon.tscn" id="2_dbm6c"]
-[ext_resource type="Resource" uid="uid://beklohasi8orj" path="res://PerryParry/resources/weapons/Mythic/EnergyPistol.tres" id="2_up5sf"]
+[ext_resource type="Resource" uid="uid://beklohasi8orj" path="res://PerryParry/resources/weapons/Mythic/IcePistol.tres" id="2_up5sf"]
 [ext_resource type="PackedScene" uid="uid://eavcnieyqfhu" path="res://PerryParry/scenes/floor_weapon.tscn" id="4_dbm6c"]
 [ext_resource type="Script" uid="uid://cr3xaj5k1grod" path="res://PerryParry/scripts/player_upgrades.gd" id="4_eeavq"]
 [ext_resource type="Texture2D" uid="uid://8n8tbu0hup2h" path="res://PerryParry/assets/brackeys_vfx_bundle/particles/alpha/magic_03_a.png" id="6_dkvs5"]
@@ -22,16 +22,19 @@
 [ext_resource type="AudioStream" uid="uid://d1gno23up8bf7" path="res://PerryParry/assets/audio/player/dashwoosh.mp3" id="16_up5sf"]
 [ext_resource type="AudioStream" uid="uid://b6s6pylvn0f2h" path="res://PerryParry/assets/audio/player/die.mp3" id="17_bly2f"]
 [ext_resource type="PackedScene" uid="uid://d3sc8ray20sai" path="res://PerryParry/scenes/hud.tscn" id="19_y5fos"]
-[ext_resource type="Script" path="res://PerryParry/scripts/parry_arc_visual.gd" id="20_arcvs"]
+[ext_resource type="Script" uid="uid://bbpnon4qbr1d" path="res://PerryParry/scripts/parry_arc_visual.gd" id="20_arcvs"]
 
 [sub_resource type="Resource" id="Resource_wkyyn"]
 script = ExtResource("4_eeavq")
 metadata/_custom_type_script = "uid://cr3xaj5k1grod"
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_uhjpm"]
+resource_local_to_scene = true
 particle_flag_disable_z = true
-inherit_velocity_ratio = 0.135
-spread = 106.875
+direction = Vector3(-1, 0, 0)
+spread = 16.0
+initial_velocity_min = 30.0
+initial_velocity_max = 48.0
 gravity = Vector3(0, 0, 0)
 scale_min = 0.5
 scale_max = 0.5
@@ -238,16 +241,14 @@ collision_mask = 3
 script = ExtResource("1_dwos7")
 starting_weapon_stats = ExtResource("2_up5sf")
 floor_weapon_scene = ExtResource("4_dbm6c")
-parry_duration = 0.22
-parry_whiff_cooldown = 0.55
 upgrades = SubResource("Resource_wkyyn")
 hud = NodePath("HUD")
 
 [node name="DashParticles2D" type="GPUParticles2D" parent="." unique_id=1560606566]
-position = Vector2(-12, -1.9999999)
+position = Vector2(-13, -2)
 scale = Vector2(0.55968267, 0.45754567)
 emitting = false
-amount = 10
+amount = 16
 texture = ExtResource("6_llf1a")
 lifetime = 0.5
 process_material = SubResource("ParticleProcessMaterial_uhjpm")
@@ -279,7 +280,7 @@ one_shot = true
 explosiveness = 1.0
 process_material = SubResource("ParticleProcessMaterial_enjla")
 
-[node name="ParryArcVisual" type="Node2D" parent="."]
+[node name="ParryArcVisual" type="Node2D" parent="." unique_id=1252552679]
 z_index = 50
 script = ExtResource("20_arcvs")
 
@@ -287,6 +288,11 @@ script = ExtResource("20_arcvs")
 
 [node name="FlinchAudio" type="AudioStreamPlayer2D" parent="Audio" unique_id=1639985838]
 stream = ExtResource("15_r04fq")
+
+[node name="ParryWhiff" type="AudioStreamPlayer2D" parent="Audio" unique_id=1961013652]
+stream = ExtResource("16_up5sf")
+volume_db = -12.0
+pitch_scale = 0.78
 
 [node name="ParryAudio" type="AudioStreamPlayer2D" parent="Audio" unique_id=1988049965]
 stream = ExtResource("15_2hnwn")

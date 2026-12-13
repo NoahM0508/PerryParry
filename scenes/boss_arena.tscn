@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" uid="uid://hx03wystig8u" path="res://PerryParry/scenes/destructible_wall.tscn" id="5_l4v6w"]
 [ext_resource type="Script" uid="uid://b1lq3daev3r2g" path="res://PerryParry/scripts/run_director.gd" id="6_61xka"]
 [ext_resource type="PackedScene" uid="uid://c7qew31pc07nt" path="res://PerryParry/scenes/boss_enemy.tscn" id="7_urm34"]
+[ext_resource type="Script" uid="uid://ddedf24gdf66g" path="res://PerryParry/scripts/level_navigation.gd" id="navigation_script"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_pme5f"]
 texture = ExtResource("1_urm34")
@@ -142,6 +143,9 @@ size = Vector2(23.5, 27.875)
 
 [node name="boss_arena" type="Node2D" unique_id=216260597]
 
+[node name="LevelNavigation" type="NavigationRegion2D" parent="." unique_id=789492318]
+script = ExtResource("navigation_script")
+
 [node name="TileMap" type="TileMap" parent="." unique_id=1643405715]
 tile_set = SubResource("TileSet_oxuod")
 format = 2
@@ -223,3 +227,29 @@ wave_enemy_counts = Array[int]([1])
 
 [node name="Marker2D" type="Marker2D" parent="SpawnPoints" unique_id=660936417]
 position = Vector2(873, 463)
+
+[node name="OvertimePoints" type="Node2D" parent="."]
+
+[node name="NorthWest" type="Marker2D" parent="OvertimePoints"]
+position = Vector2(416, 272)
+
+[node name="North" type="Marker2D" parent="OvertimePoints"]
+position = Vector2(688, 240)
+
+[node name="NorthEast" type="Marker2D" parent="OvertimePoints"]
+position = Vector2(1264, 272)
+
+[node name="East" type="Marker2D" parent="OvertimePoints"]
+position = Vector2(1328, 432)
+
+[node name="SouthEast" type="Marker2D" parent="OvertimePoints"]
+position = Vector2(1296, 624)
+
+[node name="South" type="Marker2D" parent="OvertimePoints"]
+position = Vector2(1104, 624)
+
+[node name="SouthWest" type="Marker2D" parent="OvertimePoints"]
+position = Vector2(400, 624)
+
+[node name="West" type="Marker2D" parent="OvertimePoints"]
+position = Vector2(496, 432)

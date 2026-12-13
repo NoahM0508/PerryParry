@@ -15,12 +15,18 @@ var generated_click: AudioStreamWAV
 
 var current_track_name: String = ""
 var music_volume_db: float = 0.0
+var quitting := false
+
+func can_play() -> bool:
+	return not quitting and AudioServer.get_driver_name() != "Dummy"
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().auto_accept_quit = false
 	
 	# Music Player
 	audio_player = AudioStreamPlayer.new()
+	audio_player.bus = &"Music"
 	audio_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	audio_player.finished.connect(_on_audio_player_finished)
 	add_child(audio_player)
@@ -77,7 +83,7 @@ func create_ui_click_sound() -> AudioStreamWAV:
 	return stream
 
 func play_button_click() -> void:
-	if click_player:
+	if click_player and can_play():
 		click_player.stream = ui_click_sound if ui_click_sound != null else generated_click
 		click_player.play()
 
@@ -107,7 +113,24 @@ func play_track(stream: AudioStream, track_name: String) -> void:
 	current_track_name = track_name
 	audio_player.stream = stream
 	audio_player.volume_db = music_volume_db
-	audio_player.play()
+	if can_play():
+		audio_player.play()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
+		request_quit()
+
+func request_quit() -> void:
+	if quitting:
+		return
+	quitting = true
+	get_tree().paused = true
+	for player in get_tree().get_nodes_in_group("GameAudio"):
+		player.stop()
+		player.stream = null
+	# Let the mixer release stopped playbacks before engine teardown.
+	await get_tree().create_timer(0.12, true, false, true).timeout
+	get_tree().quit()
 
 func play_main_theme() -> void:
 	play_track(main_theme, "main")

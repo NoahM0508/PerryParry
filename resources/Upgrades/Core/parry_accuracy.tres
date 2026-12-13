@@ -7,9 +7,10 @@
 script = ExtResource("1_kq4oi")
 id = "parry_accuracy"
 title = "Parry Accuracy"
-description = "Decreases the 60-degree deflection cone. At level 10, parries are perfectly straight!"
+description = "Focuses reflected shots: -6 degrees of spread, +25% speed and +20% damage per power rank, up to 10. Further ranks grant bonus parry XP. Guard coverage is unchanged."
 type = 2
 icon = ExtResource("1_erefd")
 max_level = 10
+uncapped = true
 stat_name = "parry_accuracy"
 metadata/_custom_type_script = "uid://ddvlfj2nro4gv"

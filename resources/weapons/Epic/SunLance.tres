@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="WeaponStats" format=3]
+
+[ext_resource type="Script" path="res://PerryParry/scripts/weapon_stats.gd" id="1"]
+[ext_resource type="Texture2D" path="res://PerryParry/assets/Guns/Pack 2/2px/42.png" id="2"]
+[ext_resource type="PackedScene" path="res://PerryParry/scenes/ember_projectile.tscn" id="3"]
+[ext_resource type="Texture2D" path="res://PerryParry/assets/Bullets/RifleAmmoBig.png" id="4"]
+[ext_resource type="AudioStream" path="res://PerryParry/assets/audio/guns/gun3.mp3" id="5"]
+
+[resource]
+script = ExtResource("1")
+weapon_name = "Sun Lance"
+weapon_type = 4
+weapon_texture = ExtResource("2")
+projectile_scene = ExtResource("3")
+muzzle_position = Vector2(14, -1)
+rarity = 3
+rarity_color = Color(0.7882, 0.4588, 1, 1)
+ammo_icon = ExtResource("4")
+fire_sound = ExtResource("5")
+damage = 37.0
+fire_rate = 3
+magazine_size = 7
+reload_time = 1.65
+projectile_speed = 1070.0
+piercing = 2

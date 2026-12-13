@@ -10,5 +10,6 @@ title = "Crit Overload"
 description = "Grants a 50% critical hit chance for 1 seconds immediately following a successful parry."
 type = 1
 icon = ExtResource("1_ei7r0")
+repeatable = false
 stat_name = "crit_overload"
 metadata/_custom_type_script = "uid://ddvlfj2nro4gv"

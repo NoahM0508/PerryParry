@@ -7,7 +7,7 @@
 script = ExtResource("1_gij8d")
 id = "fire_rate"
 title = "Attack Speed"
-description = "Fires bullets faster, drastically increasing damage per second."
+description = "Increases fire rate and magazine capacity by 20% per power rank (at least +1 capacity per pick)."
 icon = ExtResource("1_gre7s")
 stat_name = "fire_rate"
 increase_amount = 0.2

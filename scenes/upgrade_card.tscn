@@ -106,7 +106,7 @@ _data = {
 
 [node name="UpgradeCard" type="Control" unique_id=153981883]
 process_mode = 3
-custom_minimum_size = Vector2(250, 420)
+custom_minimum_size = Vector2(276, 414)
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -143,8 +143,6 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -7.0
-offset_bottom = -7.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
@@ -157,28 +155,31 @@ theme_override_constants/margin_bottom = 16
 layout_mode = 2
 offset_transform_enabled = true
 mouse_filter = 2
-theme_override_constants/separation = 20
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="RarityLabel" type="Label" parent="CardButton/CardPanel/MarginContainer/VBoxContainer" unique_id=1158272498]
 layout_mode = 2
 theme_override_fonts/font = ExtResource("2_jmsml")
+theme_override_font_sizes/font_size = 18
 text = "Legendary
 "
 horizontal_alignment = 1
 uppercase = true
 
 [node name="Icon" type="TextureRect" parent="CardButton/CardPanel/MarginContainer/VBoxContainer" unique_id=456475622]
-custom_minimum_size = Vector2(128, 128)
+custom_minimum_size = Vector2(100, 100)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("3_5wwe3")
-expand_mode = 3
+expand_mode = 1
 stretch_mode = 5
 
 [node name="Title" type="Label" parent="CardButton/CardPanel/MarginContainer/VBoxContainer" unique_id=284393861]
 layout_mode = 2
 theme_override_fonts/font = ExtResource("2_jmsml")
+theme_override_font_sizes/font_size = 20
+autowrap_mode = 2
 text = "Attack Speed"
 horizontal_alignment = 1
 
@@ -191,6 +192,8 @@ horizontal_alignment = 1
 [node name="BonusLabel" type="Label" parent="CardButton/CardPanel/MarginContainer/VBoxContainer" unique_id=283591697]
 layout_mode = 2
 theme_override_fonts/font = ExtResource("2_jmsml")
+theme_override_colors/font_color = Color(0.56, 0.98, 0.8, 1)
+theme_override_font_sizes/font_size = 22
 text = "+20%"
 horizontal_alignment = 1
 
@@ -199,6 +202,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_fonts/normal_font = ExtResource("2_jmsml")
 text = "Increases attack speed."
+theme_override_colors/default_color = Color(0.91, 0.9, 0.98, 1)
 fit_content = true
 scroll_active = false
 horizontal_alignment = 1
@@ -212,7 +216,3 @@ mouse_filter = 2
 process_mode = 3
 root_node = NodePath("../..")
 libraries/ = SubResource("AnimationLibrary_qmd6h")
-
-[connection signal="mouse_entered" from="CardButton" to="." method="_on_card_button_mouse_entered"]
-[connection signal="mouse_exited" from="CardButton" to="." method="_on_card_button_mouse_exited"]
-[connection signal="pressed" from="CardButton" to="." method="_on_card_button_pressed"]

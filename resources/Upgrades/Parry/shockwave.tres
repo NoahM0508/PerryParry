@@ -7,9 +7,10 @@
 script = ExtResource("1_v4flj")
 id = "shockwave"
 title = "Shockwave Blast"
-description = "Unlocks a localized kinetic wave that pushes back and damages nearby enemies on parry."
+description = "Parrying damages and pushes nearby enemies, stunning them for 1.5 seconds."
 type = 1
 icon = ExtResource("1_aqdsw")
+repeatable = false
 stat_name = "shockwave"
 increase_amount = 2.0
 metadata/_custom_type_script = "uid://ddvlfj2nro4gv"

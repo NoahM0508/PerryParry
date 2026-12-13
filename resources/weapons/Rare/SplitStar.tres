@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="WeaponStats" format=3]
+
+[ext_resource type="Script" path="res://PerryParry/scripts/weapon_stats.gd" id="1"]
+[ext_resource type="Texture2D" path="res://PerryParry/assets/Guns/Pack 2/2px/16.png" id="2"]
+[ext_resource type="PackedScene" path="res://PerryParry/scenes/plasma_projectile.tscn" id="3"]
+[ext_resource type="Texture2D" path="res://PerryParry/assets/Bullets/EngergyShot.png" id="4"]
+[ext_resource type="AudioStream" path="res://PerryParry/assets/audio/guns/lazergun.mp3" id="5"]
+
+[resource]
+script = ExtResource("1")
+weapon_name = "Split Star"
+weapon_type = 2
+weapon_texture = ExtResource("2")
+projectile_scene = ExtResource("3")
+muzzle_position = Vector2(14, -1)
+rarity = 2
+rarity_color = Color(0.2235, 0.5412, 1, 1)
+ammo_icon = ExtResource("4")
+fire_sound = ExtResource("5")
+damage = 9.0
+fire_rate = 4
+magazine_size = 10
+reload_time = 1.55
+projectile_speed = 790.0
+fire_pattern = 1
+number_of_projectiles = 3
+spread_angle = 13.0

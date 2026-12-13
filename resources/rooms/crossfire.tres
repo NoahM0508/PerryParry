@@ -1,0 +1,10 @@
+[gd_resource type="Resource" format=3 uid="uid://b2ub1usallr4c"]
+
+[ext_resource type="Script" uid="uid://dl0j0jabp8fw1" path="res://PerryParry/scripts/dungeon_room_template.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+floors = Array[Rect2i]([Rect2i(-8,-3,17,7), Rect2i(-3,-8,7,17)])
+cover_cells = Array[Vector2i]([Vector2i(-3,-3), Vector2i(3,3)])
+breakable_cells = Array[Vector2i]([Vector2i(-2,-3), Vector2i(2,3), Vector2i(4,-2), Vector2i(-4,2)])
+spawn_cells = Array[Vector2i]([Vector2i(-6,1), Vector2i(1,-6), Vector2i(6,-1)])

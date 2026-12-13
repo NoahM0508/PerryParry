@@ -259,6 +259,11 @@ collision_mask = 5
 
 [node name="StateTimer" type="Timer" parent="." unique_id=400550307]
 
+[node name="NavigationAgent2D" type="NavigationAgent2D" parent="." unique_id=1726947030]
+path_desired_distance = 4.0
+target_desired_distance = 8.0
+path_max_distance = 32.0
+
 [node name="EnemyHealth" type="ProgressBar" parent="." unique_id=870818176]
 offset_left = -8.0
 offset_top = 11.0

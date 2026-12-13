@@ -1,0 +1,164 @@
+[
+ {
+  "name": "pistol_bullet_32",
+  "file": "Spritesheets/8_Directions/01_Bullets/pistol_bullet_32_32x32_8f_8dir.png",
+  "cell": 32,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 18,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "rifle_bullet_64x32",
+  "file": "Spritesheets/8_Directions/01_Bullets/rifle_bullet_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 18,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "energy_tracer_64x32",
+  "file": "Spritesheets/8_Directions/01_Bullets/energy_tracer_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 18,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "plasma_bolt_64x32",
+  "file": "Spritesheets/8_Directions/01_Bullets/plasma_bolt_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 14,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "arrow_64x32",
+  "file": "Spritesheets/8_Directions/02_Arrows_Bolts/arrow_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 14,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "crossbow_bolt_64x32",
+  "file": "Spritesheets/8_Directions/02_Arrows_Bolts/crossbow_bolt_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 16,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "fire_arrow_64x32",
+  "file": "Spritesheets/8_Directions/02_Arrows_Bolts/fire_arrow_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 14,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "magic_arrow_64x32",
+  "file": "Spritesheets/8_Directions/02_Arrows_Bolts/magic_arrow_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 14,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "fireball_small_32",
+  "file": "Spritesheets/8_Directions/03_Fireballs/fireball_small_32_32x32_12f_8dir.png",
+  "cell": 32,
+  "frames": 12,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 14,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "fireball_64x32",
+  "file": "Spritesheets/8_Directions/03_Fireballs/fireball_64x32_64x64_12f_8dir.png",
+  "cell": 64,
+  "frames": 12,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 14,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "fireball_large_128x64",
+  "file": "Spritesheets/8_Directions/03_Fireballs/fireball_large_128x64_128x128_12f_8dir.png",
+  "cell": 128,
+  "frames": 12,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 14,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "magic_missile_64x32",
+  "file": "Spritesheets/8_Directions/04_Magic_Orbs/magic_missile_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 14,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "ice_shard_64x32",
+  "file": "Spritesheets/8_Directions/04_Magic_Orbs/ice_shard_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 14,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "javelin_64x32",
+  "file": "Spritesheets/8_Directions/05_Thrown_Weapons/javelin_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 14,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "poison_dart_32",
+  "file": "Spritesheets/8_Directions/05_Thrown_Weapons/poison_dart_32_32x32_8f_8dir.png",
+  "cell": 32,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 16,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "rocket_64x32",
+  "file": "Spritesheets/8_Directions/06_Missiles_Rockets/rocket_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 16,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "laser_bolt_red_64x32",
+  "file": "Spritesheets/8_Directions/07_Lasers_Beams/laser_bolt_red_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 18,
+  "drawn": "R + UR"
+ },
+ {
+  "name": "cannonball_64x32",
+  "file": "Spritesheets/8_Directions/12_Casings_Shot_Debris/cannonball_64x32_64x64_8f_8dir.png",
+  "cell": 64,
+  "frames": 8,
+  "rows": "R, UR, U, UL, L, DL, D, DR",
+  "fps": 14,
+  "drawn": "R + UR"
+ }
+]

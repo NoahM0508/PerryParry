@@ -53,23 +53,23 @@
 perry-parry/
 ├── project.godot                  # Engine configuration & Input mappings (Godot 4.x)
 └── PerryParry/
-    ├── assets/                    # Pixel art sprites, fonts, audio SFX, and OST
-    │   ├── Bullets/               # Custom projectile sprites
-    │   ├── EnemySprite/           # Enemy spritesheets & animations
-    │   ├── Guns/                  # Weapon models (Packs 1 & 2)
-    │   ├── Perry/                 # Player character sprites & animations
-    │   ├── UI/                    # SimplePixelArtUIpack components & fonts
-    │   └── audio/                 # Guns, player, enemy audio, and music tracks
-    ├── resources/
-    │   ├── Upgrades/              # Core, Parry, and Player UpgradeData resources
-    │   └── weapons/               # Tiered WeaponStats resources (Common to Mythic)
-    ├── scenes/                    # Main scenes (lvl_1, arenas, boss_arena, HUD, menus)
-    └── scripts/                   # Core GDScript gameplay logic
-        ├── Perry.gd               # Character controller, parry logic, and damage calculations
-        ├── UpgradeManager.gd      # Global Autoload: Deckbuilding, persistence, and RNG weights
-        ├── base_enemy.gd          # 6-state FSM enemy AI with dynamic dodging and leading
-        ├── weapon.gd              # Weapon firing mechanics, timers, and reload animations
-        └── run_director.gd        # Arena wave spawning, timeouts, and overtime handling
+	├── assets/                    # Pixel art sprites, fonts, audio SFX, and OST
+	│   ├── Bullets/               # Custom projectile sprites
+	│   ├── EnemySprite/           # Enemy spritesheets & animations
+	│   ├── Guns/                  # Weapon models (Packs 1 & 2)
+	│   ├── Perry/                 # Player character sprites & animations
+	│   ├── UI/                    # SimplePixelArtUIpack components & fonts
+	│   └── audio/                 # Guns, player, enemy audio, and music tracks
+	├── resources/
+	│   ├── Upgrades/              # Core, Parry, and Player UpgradeData resources
+	│   └── weapons/               # Tiered WeaponStats resources (Common to Mythic)
+	├── scenes/                    # Main scenes (lvl_1, arenas, boss_arena, HUD, menus)
+	└── scripts/                   # Core GDScript gameplay logic
+		├── Perry.gd               # Character controller, parry logic, and damage calculations
+		├── UpgradeManager.gd      # Global Autoload: Deckbuilding, persistence, and RNG weights
+		├── base_enemy.gd          # 6-state FSM enemy AI with dynamic dodging and leading
+		├── weapon.gd              # Weapon firing mechanics, timers, and reload animations
+		└── run_director.gd        # Arena wave spawning, timeouts, and overtime handling
 ```
 
 ### Key Technologies
@@ -97,35 +97,15 @@ perry-parry/
 
 ---
 
-## 🗺️ Restructured Roadmap (Code-First)
+## Development Roadmap
 
-### 🔹 Phase 1: 2D Pathfinding & Navigation AI
-- [ ] **Navigation Mesh / Grid Architecture**: Configure navigation layer on walkable dungeon tiles (`NavigationRegion2D` / `AStar2D`).
-- [ ] **`NavigationAgent2D` Enemy Integration**: Replace direct-vector chase and cover movement in `base_enemy.gd` with intelligent obstacle avoidance around dungeon walls and corners.
-- [ ] **Line-of-Sight & Dynamic Routing**: Seamless transition between direct pursuit when clear and waypoint pathfinding when obstructed.
-- [ ] **Destructible Obstacle Awareness**: Enable enemies to either pathfind around destructible barriers or target them when blocking movement.
+Use [Project Context and Roadmap](PROJECT_CONTEXT.md) for current decisions, completed milestones, playtest issues, next steps and verification notes. Keep the checklist there so the two READMEs stay in sync.
 
-### 🔹 Phase 2: Upgrade Screen System & Confirmation Logic
-- [ ] **Card Selection State Machine**: Decouple card clicking from instant application; allow selecting, inspecting, and toggling between card choices.
-- [ ] **Upgrade / Confirm Button Logic**: Introduce functional "Confirm Upgrade" action button (with gamepad/keyboard confirmation bindings).
-- [ ] **Reroll & Skip Backend**: Add run-based reroll budget/tokens and skip rewards (e.g. instant heal or extra XP).
-- [ ] **Deck & Pool Filtering Robustness**: Hardened safeguards preventing duplicate rolls or out-of-bounds upgrade level increments.
+- Current run: explore a seeded maze, clear two separate wave arenas, earn both seals, defeat the boss and survive overtime.
+- Next playtest: check parry tint, directional dash trails and enemy warning timing before increasing encounter density.
+- Later work: backtracking encounters, breakable cover, map and loadout views, settings, boss phases, export checks, character classes and build customization.
 
-### 🔹 Phase 3: Settings & Configuration Backend
-- [ ] **`SettingsManager` Autoload**: Centralized configuration singleton for saving/loading user preferences to `user://settings.cfg`.
-- [ ] **Audio Bus Routing**: Connect linear volume sliders to `AudioServer` buses (Master, Music, SFX).
-- [ ] **Display & Video API**: Backend support for Fullscreen, Borderless, Windowed modes, VSync toggling, and framerate limiting via `DisplayServer`.
-- [ ] **Input Remapping Backend**: Keybinding rebinding system with persistence for keyboard and mouse inputs.
-
-### 🔹 Phase 4: Core Combat & Systems Hardening
-- [ ] **Hitstop & Impact Timing**: Micro-freeze frame timer system on successful parry deflections and critical hits.
-- [ ] **Boss Attack Phase Logic**: Multi-phase state machine for `BossEnemy` (enrage state, projectile patterns, hazard spawning).
-- [ ] **Export Build Resource Manifest**: Replace raw `DirAccess` folder crawling with export-safe resource manifests for release PCK compatibility.
-
-### 🔹 Phase 5: Art, UI Skinning, SFX & VFX (User Art Pass)
-- [ ] **UI Reskinning**: Apply 9-patch textures, button frames, and typography from `SimplePixelArtUIpack`.
-- [ ] **Audio Integration**: Trigger new weapon sound effects, UI click/hover blips, and rarity stingers.
-- [ ] **VFX & Juice**: Screenshake shaders, floating combat numbers, and muzzle flashes.
+The [Art and Audio Backlog](ART_AND_AUDIO_BACKLOG.md) tracks individual effects and asset needs.
 
 ---
 

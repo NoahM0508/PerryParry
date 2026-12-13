@@ -4,6 +4,7 @@ class_name WeaponStats
 # Define our Rarity dropdown options
 enum Rarity { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY, MYTHIC }
 enum FirePattern { SINGLE_SHOT, SHOTGUN, LASER, BURST_SHOT }
+enum HitEffect { NONE, FREEZE, CHAIN }
 
 enum WeaponType {
 	PISTOL,
@@ -43,6 +44,7 @@ enum WeaponType {
 @export var ammo_type: String = "Standard"
 
 @export_category("Advanced Stats")
+@export var hit_effect: HitEffect = HitEffect.NONE
 @export var projectile_lifetime: float = 3.0
 @export var bullet_size: float = 1.0
 @export var piercing: int = 0

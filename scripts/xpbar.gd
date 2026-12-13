@@ -4,6 +4,16 @@ extends PanelContainer
 @onready var level = $MarginContainer/HBoxContainer/VBoxContainer/TopRow/Level
 @onready var progress = $MarginContainer/HBoxContainer/VBoxContainer/Progress
 
+func _ready() -> void:
+	var style = preload("res://PerryParry/scripts/upgrade_skin.gd")
+	var parry := name == "ParryXPBar"
+	style.meter(progress, style.PURPLE if parry else style.BLUE, 188)
+	for label in [title, level]:
+		label.label_settings = null
+		label.add_theme_font_size_override("font_size", 18)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	level.modulate = Color("e9b4ff") if parry else Color("92e4ff")
+
 func setup(
 	bar_title:String,
 	bar_level:int,

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3 uid="uid://chmnsodk5o4qo"]
+
+[ext_resource type="Script" uid="uid://ddvlfj2nro4gv" path="res://PerryParry/scripts/UpgradeData.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://d1rxrtlfbu3xr" path="res://PerryParry/assets/Icons/AttackDmg.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "shrapnel_rounds"
+title = "Shrapnel Rounds"
+description = "First impact scatters 2 shards. Damage starts at 10% plus 5% per point. At 4 points, gain a third shard."
+icon = ExtResource("2")
+max_level = 6
+rarity_step = 0.5
+stat_name = "shrapnel_rounds"

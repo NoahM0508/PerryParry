@@ -1,0 +1,221 @@
+{
+ "note": "Nine-slice margins in pixels at 1x. Multiply by 4 for the 4x files.",
+ "slices": {
+  "stone/panel": {
+   "left": 6,
+   "top": 6,
+   "right": 6,
+   "bottom": 6
+  },
+  "stone/inset": {
+   "left": 3,
+   "top": 3,
+   "right": 3,
+   "bottom": 3
+  },
+  "stone/button_gray_normal": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_gray_hover": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_gray_pressed": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_gray_disabled": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_green_normal": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_green_hover": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_green_pressed": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_green_disabled": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_red_normal": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_red_hover": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_red_pressed": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_red_disabled": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_blue_normal": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_blue_hover": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_blue_pressed": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_blue_disabled": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_gold_normal": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_gold_hover": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_gold_pressed": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/button_gold_disabled": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 6
+  },
+  "stone/slot": {
+   "left": 3,
+   "top": 3,
+   "right": 3,
+   "bottom": 3
+  },
+  "stone/slot_selected": {
+   "left": 3,
+   "top": 3,
+   "right": 3,
+   "bottom": 3
+  },
+  "stone/bar_frame": {
+   "left": 3,
+   "top": 3,
+   "right": 3,
+   "bottom": 3
+  },
+  "stone/bar_fill_red": {
+   "left": 1,
+   "top": 1,
+   "right": 1,
+   "bottom": 1
+  },
+  "stone/bar_fill_blue": {
+   "left": 1,
+   "top": 1,
+   "right": 1,
+   "bottom": 1
+  },
+  "stone/bar_fill_green": {
+   "left": 1,
+   "top": 1,
+   "right": 1,
+   "bottom": 1
+  },
+  "stone/bar_fill_gold": {
+   "left": 1,
+   "top": 1,
+   "right": 1,
+   "bottom": 1
+  },
+  "stone/bar_fill_purple": {
+   "left": 1,
+   "top": 1,
+   "right": 1,
+   "bottom": 1
+  },
+  "stone/slider_track": {
+   "left": 3,
+   "top": 2,
+   "right": 3,
+   "bottom": 2
+  },
+  "stone/tab_active": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 2
+  },
+  "stone/tab_inactive": {
+   "left": 4,
+   "top": 4,
+   "right": 4,
+   "bottom": 2
+  },
+  "stone/tooltip": {
+   "left": 3,
+   "top": 3,
+   "right": 3,
+   "bottom": 3
+  },
+  "stone/nameplate": {
+   "left": 3,
+   "top": 3,
+   "right": 3,
+   "bottom": 3
+  },
+  "stone/divider": {
+   "left": 6,
+   "top": 0,
+   "right": 6,
+   "bottom": 0
+  }
+ }
+}

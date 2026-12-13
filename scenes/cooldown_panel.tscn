@@ -21,3 +21,6 @@ layout_mode = 2
 
 [node name="Dash" parent="HBoxContainer" unique_id=90432023 instance=ExtResource("2_y5et7")]
 layout_mode = 2
+
+[node name="ClassAbility" parent="HBoxContainer" instance=ExtResource("2_y5et7")]
+layout_mode = 2

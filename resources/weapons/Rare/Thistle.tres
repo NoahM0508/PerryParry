@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="WeaponStats" format=3]
+
+[ext_resource type="Script" path="res://PerryParry/scripts/weapon_stats.gd" id="1"]
+[ext_resource type="Texture2D" path="res://PerryParry/assets/Guns/guns/Thistle Repeater/Thistle Repeater/1x/gun_idle.png" id="2"]
+[ext_resource type="PackedScene" path="res://PerryParry/scenes/thistle_projectile.tscn" id="3"]
+[ext_resource type="Texture2D" path="res://PerryParry/assets/Bullets/RifleAmmoBig.png" id="4"]
+[ext_resource type="AudioStream" path="res://PerryParry/assets/audio/guns/gun1.mp3" id="5"]
+
+[resource]
+script = ExtResource("1")
+weapon_name = "Thistle"
+weapon_type = 1
+weapon_texture = ExtResource("2")
+projectile_scene = ExtResource("3")
+muzzle_position = Vector2(14, -1)
+rarity = 2
+rarity_color = Color(0.2235, 0.5412, 1, 1)
+ammo_icon = ExtResource("4")
+fire_sound = ExtResource("5")
+damage = 12.0
+fire_rate = 8
+magazine_size = 18
+reload_time = 1.25
+projectile_speed = 880.0
+ricochet_count = 1

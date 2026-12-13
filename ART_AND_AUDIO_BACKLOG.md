@@ -8,7 +8,7 @@ This document tracks every visual effect, sound effect, sprite sheet, and animat
 
 | Feature / Trigger | Visual Effect (VFX / Sprites) | Sound Effect (SFX) |
 | :--- | :--- | :--- |
-| **Parry Activation (Trigger)** | Procedural glowing directional arc/cone pointing at cursor with alpha fade (0.22s duration) | Quick metallic whoosh / shield flick |
+| **Parry Activation (Trigger)** | Procedural glowing directional arc/cone pointing at cursor with alpha fade (0.22s duration) | Optional light activation cue only; reserve the success sound for a catch |
 | **Successful Parry (Hit)** | Bright flash sparks, small screen-space ring pulse, deflected bullet gets glowing trail | Crisp, punchy metallic "CLANG!" or energy chime |
 | **Perfect Parry (Sweet Spot)** | Golden sparks burst, purple/gold tint on deflected bullet, 3-frame hitstop flash | Heavy resonant "PWONG!" or glass-shattering bass drop |
 | **Parry Whiff (Missed)** | Dim gray dissipating vapor, subtle red flash on Parry cooldown icon | Dull metallic "clack" or hollow whiff buzz |
@@ -21,7 +21,7 @@ This document tracks every visual effect, sound effect, sprite sheet, and animat
 
 ### Parry & Core Upgrades
 1. **Focus Beam (`parry_accuracy`)**:
-   - **VFX**: Narrower, sharper, laser-like parry cone visual; reflected bullets gain an intense trailing streak.
+   - **VFX**: Tighter reflected-shot trails; never narrow the visible guard independently of its actual coverage.
    - **SFX**: High-frequency piercing deflection sound.
 2. **Bullet Vortex (Gravitational Deflect)**:
    - **VFX**: Swirling inward gravitational distortion ring pulling bullet trails toward Perry.
@@ -30,7 +30,7 @@ This document tracks every visual effect, sound effect, sprite sheet, and animat
    - **VFX**: Tiny green energy spark flying from deflected bullet into Perry's weapon HUD ammo counter.
    - **SFX**: Metallic ammo chamber click / reload click.
 4. **Chronoshift (Bullet Time)**:
-   - **VFX**: Vignette desaturation (screen edges turn icy blue/grayscale) for 0.6s while active.
+   - **VFX**: Vignette desaturation (screen edges turn icy blue/grayscale) for the actual 0.5s local effect.
    - **SFX**: Muffled audio warp / ticking clock distortion.
 5. **Disruption Field (`shockwave`)**:
    - **VFX**: Blue expanding EMP ring + lingering electrical sparks dancing over stunned enemies.
@@ -76,3 +76,32 @@ This document tracks every visual effect, sound effect, sprite sheet, and animat
 - **Phase 2 Enrage**: Boss eyes glow fiery red, steam/smoke venting from shoulders.
 - **Charge Attack**: Red directional floor lane indicating oncoming rush.
 - **Stunned State**: Spinning stars/dizzy icons with vulnerable core exposed to gunfire.
+
+---
+
+## Playtest additions | 2026-12-12
+
+[Project context](PROJECT_CONTEXT.md) tracks priorities and implementation status. Entries above are effect ideas, not a list of implemented upgrades. In particular, Emergency Discharge and Bounty Hunter are proposals.
+
+### Readability before polish
+
+- [x] Clear the red parry tint after a dash or upgrade interruption without removing invulnerability. Align dash particles with movement, even when aiming elsewhere.
+- [x] Show a pixel exclamation mark during attack wind-up and hide it on cancellation.
+- [ ] Playtest warning contrast and clutter with several attackers in a crowded arena.
+- [ ] Finalize distinct successful and missed parry cues. The current miss uses a pitched-down whoosh. Check player abilities, enemy attacks, healing, deaths, special abilities, music and each equipment sound.
+- [ ] Pixel effects for firing, bullet impacts, taking damage, dash, Shockwave and Explosive Retaliation. Add enemy animation sets and distinct silhouettes as new enemy types are approved.
+- [ ] Scale pickup particles and equipped/inventory highlights by rarity. Keep reload progress readable and cap particle density in crowded scenes.
+
+### Dungeon art and collision
+
+- [ ] Inspect `assets/tiles/Dungeon/free D.png` against the playtest reference: stone block, stemmed cup, barrel, pot, skull, hanging banner, bottle, chest and torch. Check source regions, pivots and actual collision in the generated TileSet, not just the old level. Do not assume the screenshot proves collision or animation.
+- [ ] Mark each prop decorative, solid or destructible before placing it. Check collision overlays, navigation clearance, projectile hits and gate alignment. Ask the developer for manual collision painting only where needed.
+- [ ] Improve depth using wall tops, faces, corners and floor transitions. Keep breakable cover identifiable. Use distinct two-seal boss and trial-door states; ordinary exploration doors should not suggest a wave lock.
+- [ ] Inspect chest frames for an opening animation before requesting new sprites. Make the eventual chest a separate scene with closed, opening and looted states.
+- [ ] Try subdued seeded ASCII outside the tilemap instead of flat gray. Compare static and reactive versions; keep motion optional and away from playable space.
+
+### Interface
+
+- [ ] Continue the upgrade screen's pixel frames and typography across remaining default Godot controls. Check the supplied SimplePixelArtUIpack and TinyPixelUI assets before sourcing replacements.
+- [ ] Draw reload progress, difficulty bar, rarity accents, discovered map symbols, class portraits and upgrade slot states. Check scaled HUD, full pause map, loadout and settings together.
+- [ ] Add an idle mascot and background for home. Cover pause, death, restart, class selection, upgrade browsing, hover, confirm, slider, rarity and pickup feedback.

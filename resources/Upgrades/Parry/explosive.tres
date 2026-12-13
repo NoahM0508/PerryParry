@@ -10,6 +10,7 @@ title = "Explosive Retaliation"
 description = "Triggers a fiery explosion on the parried enemy, damaging tight clusters of foes."
 type = 1
 icon = ExtResource("1_4gdqw")
+repeatable = false
 stat_name = "explosive"
 increase_amount = 2.0
 metadata/_custom_type_script = "uid://ddvlfj2nro4gv"

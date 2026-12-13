@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3 uid="uid://2bcsxum3oxrm"]
+
+[ext_resource type="Script" uid="uid://ddvlfj2nro4gv" path="res://PerryParry/scripts/UpgradeData.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://baiffpfasi1li" path="res://PerryParry/assets/Icons/Speed.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "dash_strike"
+title = "Dash Strike"
+description = "Dash through enemies to deal 15 base damage and knockback. Struck enemies take 30% extra damage for 3 seconds."
+icon = ExtResource("2")
+max_level = 1
+repeatable = false
+scales_with_rarity = false
+stat_name = "dash_strike"

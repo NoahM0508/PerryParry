@@ -1,6 +1,9 @@
 extends Resource
 class_name PlayerUpgrades
 
+# Per-run only. Never serialize debug state to the upgrade catalog or build profile.
+var debug_unlimited := false
+
 
 @export_category("Upgrade Dictionaries")
 ## Stores player upgrades 
@@ -40,6 +43,7 @@ func get_upgrade_level(
 	return 0
 
 func reset_upgrades() -> void:
+	debug_unlimited = false
 	player_levels.clear()
 	parry_levels.clear()
 	core_levels.clear()

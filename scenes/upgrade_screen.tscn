@@ -20,7 +20,7 @@ tracks/0/keys = {
 "times": PackedFloat32Array(0, 0.25),
 "transitions": PackedFloat32Array(1, 1),
 "update": 0,
-"values": [Color(0, 0, 0, 0), Color(0, 0, 0, 0.19607843)]
+"values": [Color(0, 0, 0, 0), Color(0.035, 0.025, 0.075, 0.82)]
 }
 tracks/1/type = "value"
 tracks/1/imported = false
@@ -83,7 +83,7 @@ tracks/2/keys = {
 "times": PackedFloat32Array(0),
 "transitions": PackedFloat32Array(1),
 "update": 0,
-"values": [Color(0, 0, 0, 0.29411766)]
+"values": [Color(0.035, 0.025, 0.075, 0.82)]
 }
 
 [sub_resource type="AnimationLibrary" id="AnimationLibrary_ytcsi"]
@@ -95,6 +95,7 @@ _data = {
 
 [node name="UpgradeScreen" type="CanvasLayer" unique_id=803896741]
 process_mode = 3
+layer = 20
 script = ExtResource("1_3cnt7")
 
 [node name="ColorRect" type="ColorRect" parent="." unique_id=872394724]
@@ -103,8 +104,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
-color = Color(0, 0, 0, 0.29411766)
+color = Color(0.035, 0.025, 0.075, 0.82)
 
 [node name="CenterContainer" type="CenterContainer" parent="ColorRect" unique_id=649143401]
 process_mode = 3
@@ -117,24 +117,50 @@ grow_vertical = 2
 
 [node name="VBoxContainer" type="VBoxContainer" parent="ColorRect/CenterContainer" unique_id=542970225]
 layout_mode = 2
-theme_override_constants/separation = 30
+theme_override_constants/separation = 18
 alignment = 1
 
 [node name="Title" type="Label" parent="ColorRect/CenterContainer/VBoxContainer" unique_id=269158169]
 layout_mode = 2
 theme_override_fonts/font = ExtResource("2_cy4gn")
+theme_override_font_sizes/font_size = 38
+theme_override_colors/font_color = Color(1, 0.85, 0.52, 1)
 text = "LEVEL UP"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="ColorRect/CenterContainer/VBoxContainer" unique_id=2117822097]
 layout_mode = 2
 theme_override_fonts/font = ExtResource("2_cy4gn")
+theme_override_font_sizes/font_size = 18
 text = "Choose One Upgrade"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="CardContainer" type="HBoxContainer" parent="ColorRect/CenterContainer/VBoxContainer" unique_id=260963583]
 layout_mode = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="Actions" type="HBoxContainer" parent="ColorRect/CenterContainer/VBoxContainer" unique_id=292504339]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="Reroll" type="Button" parent="ColorRect/CenterContainer/VBoxContainer/Actions" unique_id=1420355225]
+custom_minimum_size = Vector2(160, 44)
+layout_mode = 2
+text = "Reroll (1)"
+
+[node name="Confirm" type="Button" parent="ColorRect/CenterContainer/VBoxContainer/Actions" unique_id=153576169]
+custom_minimum_size = Vector2(200, 44)
+layout_mode = 2
+disabled = true
+text = "Confirm Upgrade"
+
+[node name="Skip" type="Button" parent="ColorRect/CenterContainer/VBoxContainer/Actions" unique_id=450857407]
+custom_minimum_size = Vector2(160, 44)
+layout_mode = 2
+text = "Skip (+25 HP)"
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=1081639858]
 process_mode = 3

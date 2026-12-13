@@ -25,6 +25,13 @@ var boss_ref: Node = null
 
 func _ready() -> void:
 	add_to_group("HUD")
+	$Control.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	for label in [wave_label, survival_label, boss_name_label]:
+		label.add_theme_color_override("font_outline_color", Color("171329"))
+		label.add_theme_constant_override("outline_size", 4)
+	var style = preload("res://PerryParry/scripts/upgrade_skin.gd")
+	boss_progress_bar.add_theme_stylebox_override("fill", style.box(style.RED, Color.WHITE))
+	boss_progress_bar.add_theme_stylebox_override("background", style.box(style.TRACK, Color.WHITE))
 	var current_scene_name = get_tree().current_scene.name if get_tree().current_scene else ""
 	var current_scene_path = get_tree().current_scene.scene_file_path if get_tree().current_scene else ""
 
@@ -41,6 +48,7 @@ func initialize(player):
 
 	xp_panel.set_player(player)
 	inventory_panel.set_inventory(player.weapon_inventory)
+	inventory_panel.holder = player.weapon_holder
 	cooldown_panel.initialize(player)
 
 	ammo_panel.set_weapon(player.weapon_holder.get_weapon())
@@ -49,6 +57,9 @@ func initialize(player):
 
 func show_banner_message(text_msg: String, color: Color = Color.RED, duration: float = 3.0) -> void:
 	if banner_label:
+		if not in_arena_room and not in_boss_room:
+			banner_label.set_anchor_and_offset(SIDE_TOP, 0.0, 52)
+			banner_label.set_anchor_and_offset(SIDE_BOTTOM, 0.0, 86)
 		banner_label.text = text_msg
 		banner_label.add_theme_color_override("font_color", color)
 		banner_label.visible = true
@@ -92,6 +103,9 @@ func _process(delta: float) -> void:
 				boss_ref = bosses[0]
 
 		if boss_ref and is_instance_valid(boss_ref) and boss_progress_bar and not boss_defeated:
+			if boss_ref is BossEnemy:
+				var phase_name: String = ["BARRAGE", "CHARGE", "STORM"][boss_ref.phase]
+				boss_name_label.text = "BOSS   /   " + ("STAGGERED" if boss_ref.stun_timer > 0 else phase_name)
 			var max_hp = boss_ref.get("max_health")
 			var cur_hp = boss_ref.get("current_health")
 			if max_hp != null and cur_hp != null and max_hp > 0:

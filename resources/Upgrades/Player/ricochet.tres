@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3 uid="uid://cekq2g7t4bjj3"]
+
+[ext_resource type="Script" uid="uid://ddvlfj2nro4gv" path="res://PerryParry/scripts/UpgradeData.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://c53o5ds1ycp8m" path="res://PerryParry/assets/Icons/BulletDupe.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "ricochet"
+title = "Ricochet"
+description = "Adds wall bounces to shots and deflections. Half a point gives a 50% chance of an extra bounce."
+icon = ExtResource("2")
+max_level = 2
+rarity_step = 0.5
+stat_name = "ricochet"

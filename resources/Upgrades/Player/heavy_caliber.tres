@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3 uid="uid://483kdbub2x68"]
+
+[ext_resource type="Script" uid="uid://ddvlfj2nro4gv" path="res://PerryParry/scripts/UpgradeData.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://d1rxrtlfbu3xr" path="res://PerryParry/assets/Icons/AttackDmg.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "heavy_caliber"
+title = "Heavy Caliber"
+description = "Shots and deflections pierce extra enemies. Half a point gives a 50% chance of one more."
+icon = ExtResource("2")
+rarity_step = 0.5
+stat_name = "heavy_caliber"

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3 uid="uid://b70e2tr3i1dtv"]
+
+[ext_resource type="Script" uid="uid://ddvlfj2nro4gv" path="res://PerryParry/scripts/UpgradeData.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://crm2pn6ujwjhq" path="res://PerryParry/assets/Icons/Lifesteal.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "berserker"
+title = "Berserker"
+description = "Below 40% health: +35% movement speed, +25% fire rate and +50% reload speed."
+icon = ExtResource("2")
+max_level = 1
+repeatable = false
+scales_with_rarity = false
+stat_name = "berserker"

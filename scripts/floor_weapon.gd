@@ -38,14 +38,17 @@ func setup_visuals() -> void:
 	rarity_label.text = stats.weapon_name
 	rarity_label.add_theme_color_override("font_color", stats.rarity_color)
 	
-	glow_particles.modulate = stats.rarity_color
+	glow_particles.amount = 4 + 5 * stats.rarity
+	glow_particles.modulate = stats.rarity_color.lightened(0.18)
 
 func _on_body_entered(body: Node) -> void:
 	if body.is_in_group("Player"):
 		is_player_near = true
+		rarity_label.show()
 		player_ref = body
 
 func _on_body_exited(body: Node) -> void:
 	if body == player_ref:
 		is_player_near = false
+		rarity_label.hide()
 		player_ref = null

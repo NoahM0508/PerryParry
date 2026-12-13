@@ -8,6 +8,7 @@ signal overtime_started()
 
 @export_category("Scene References")
 @export var enemy_scene: PackedScene
+@export var auto_start: bool = true
 @export var spawn_points_path: NodePath = NodePath("SpawnPoints")
 @export var exit_door_path: NodePath
 
@@ -36,6 +37,14 @@ var overtime_timer: Timer
 
 func _ready() -> void:
 	add_to_group("RunDirector")
+	var terrain = get_parent().get_node_or_null("TileMap")
+	if terrain is TileMap and terrain.get_layers_count() >= 4:
+		var variant := hash([UpgradeManager.dungeon.get("seed", 0), get_parent().scene_file_path])
+		var details := preload("res://PerryParry/scripts/dungeon_details.gd").new()
+		details.setup_arena(terrain, variant)
+		var backdrop := preload("res://PerryParry/scripts/dungeon_backdrop.gd").new()
+		backdrop.layout_seed = variant
+		add_child(backdrop)
 
 	spawn_timer = Timer.new()
 	spawn_timer.one_shot = false
@@ -49,9 +58,11 @@ func _ready() -> void:
 	overtime_timer.timeout.connect(_on_overtime_timer_timeout)
 	add_child(overtime_timer)
 
+	if not auto_start:
+		return
 	lock_exit_door()
 
-	await get_tree().create_timer(1.0).timeout
+	await get_tree().create_timer(1.0, false).timeout
 	start_wave(0)
 
 func lock_exit_door() -> void:
@@ -78,6 +89,9 @@ func start_wave(wave_index: int) -> void:
 		return
 
 	current_wave_index = wave_index
+	if wave_enemy_counts.size() > 1:
+		var tier := UpgradeManager.get_current_ai_level()
+		spawn_timer.wait_time = maxf(0.2, spawn_interval * (1.0 - 0.04 * (tier - 1)))
 	enemies_spawned_in_wave = 0
 	active_wave_enemies.clear()
 	is_spawning = true
@@ -101,7 +115,7 @@ func _on_spawn_timer_timeout() -> void:
 		spawn_timer.stop()
 		print("RunDirector: All ", target_count, " enemies spawned for Wave ", current_wave_index + 1)
 
-func spawn_single_enemy() -> void:
+func spawn_single_enemy(at_marker: Node2D = null) -> void:
 	var scene_to_spawn = enemy_scene
 	if scene_to_spawn == null:
 		scene_to_spawn = load("res://PerryParry/scenes/Enemy.tscn")
@@ -110,9 +124,13 @@ func spawn_single_enemy() -> void:
 		return
 
 	var instance = scene_to_spawn.instantiate()
+	if instance.has_node("Weapon") and "role" in instance:
+		instance.role = instance.Roles.select(enemies_spawned_in_wave + current_wave_index)
 	var points = get_spawn_points()
 	var offset := Vector2(randf_range(-20.0, 20.0), randf_range(-20.0, 20.0))
-	if points.size() > 0:
+	if at_marker:
+		instance.global_position = at_marker.global_position
+	elif points.size() > 0:
 		var pt = points[randi() % points.size()]
 		instance.global_position = pt.global_position + offset
 	else:
@@ -165,6 +183,11 @@ func on_all_waves_completed() -> void:
 		return
 	arena_completed = true
 	all_waves_cleared.emit()
+	if get_tree().current_scene.scene_file_path.ends_with("/boss_arena.tscn"):
+		enemy_scene = load("res://PerryParry/scenes/Enemy.tscn")
+		return
+	if not auto_start:
+		return # The modular dungeon owns rewards and gates for this room.
 	if UpgradeManager != null:
 		UpgradeManager.record_arena_room_cleared()
 	unlock_exit_door()
@@ -183,5 +206,21 @@ func start_overtime() -> void:
 func _on_overtime_timer_timeout() -> void:
 	if not is_overtime_active:
 		return
-	for i in range(3):
-		spawn_single_enemy()
+	var ring := get_parent().get_node_or_null("OvertimePoints")
+	var player := get_tree().get_first_node_in_group("Player") as Node2D
+	if not ring or not player:
+		return
+	var tier := UpgradeManager.get_current_ai_level()
+	var count := mini(3 + floori((tier - 1) / 3.0), 8 + tier - active_wave_enemies.size())
+	var points := ring.get_children()
+	points.shuffle()
+	for point: Node2D in points:
+		if count <= 0:
+			break
+		if point.global_position.distance_to(player.global_position) < 224.0:
+			continue
+		if active_wave_enemies.any(func(enemy): return enemy.global_position.distance_to(point.global_position) < 48.0):
+			continue
+		spawn_single_enemy(point)
+		count -= 1
+		enemies_spawned_in_wave += 1

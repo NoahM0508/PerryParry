@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" uid="uid://57geme2050pk" path="res://PerryParry/scenes/Enemy.tscn" id="6_6di82"]
 [ext_resource type="PackedScene" uid="uid://ceavhpx6w625q" path="res://PerryParry/scenes/arena_room_2.tscn" id="6_hnfb1"]
 [ext_resource type="PackedScene" uid="uid://dm835c8dq2j1h" path="res://PerryParry/scenes/boss_arena.tscn" id="7_hnfb1"]
+[ext_resource type="Script" uid="uid://ddedf24gdf66g" path="res://PerryParry/scripts/level_navigation.gd" id="navigation_script"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_hnfb1"]
 texture = ExtResource("1_1eg6m")
@@ -139,6 +140,9 @@ sources/0 = SubResource("TileSetAtlasSource_hnfb1")
 
 [node name="lvl 1" type="Node2D" unique_id=307197169]
 
+[node name="LevelNavigation" type="NavigationRegion2D" parent="." unique_id=1395533231]
+script = ExtResource("navigation_script")
+
 [node name="TileMap" type="TileMap" parent="." unique_id=614625688]
 tile_set = SubResource("TileSet_m2va7")
 format = 2
@@ -155,7 +159,6 @@ layer_4/tile_data = PackedInt32Array(1179660, 655360, 8, 1179657, 655360, 8, 104
 
 [node name="Perry" parent="." unique_id=242410739 instance=ExtResource("2_2t4kq")]
 position = Vector2(-11, 66)
-parry_duration = 3.0
 
 [node name="Camera2D" type="Camera2D" parent="Perry" unique_id=2012091004]
 zoom = Vector2(3.075, 3.075)

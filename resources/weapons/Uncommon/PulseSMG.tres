@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="WeaponStats" format=3]
+
+[ext_resource type="Script" path="res://PerryParry/scripts/weapon_stats.gd" id="1"]
+[ext_resource type="Texture2D" path="res://PerryParry/assets/Guns/Pack 2/2px/10.png" id="2"]
+[ext_resource type="PackedScene" path="res://PerryParry/scenes/tracer_projectile.tscn" id="3"]
+[ext_resource type="Texture2D" path="res://PerryParry/assets/Bullets/RifleAmmoBig.png" id="4"]
+[ext_resource type="AudioStream" path="res://PerryParry/assets/audio/guns/gun2.mp3" id="5"]
+
+[resource]
+script = ExtResource("1")
+weapon_name = "Pulse SMG"
+weapon_type = 3
+weapon_texture = ExtResource("2")
+projectile_scene = ExtResource("3")
+muzzle_position = Vector2(12, -1)
+rarity = 1
+rarity_color = Color(0.3373, 0.8275, 0.4706, 1)
+ammo_icon = ExtResource("4")
+fire_sound = ExtResource("5")
+damage = 6.0
+fire_rate = 13
+magazine_size = 27
+reload_time = 1.45
+projectile_speed = 800.0

@@ -7,6 +7,9 @@
 [ext_resource type="PackedScene" uid="uid://cwdrc3cjicw1y" path="res://PerryParry/scenes/weapon_inventory_panel.tscn" id="5_5mnik"]
 [ext_resource type="PackedScene" uid="uid://cvjnf00ekqf4b" path="res://PerryParry/scenes/ammo_panel.tscn" id="6_j7t1i"]
 
+[ext_resource type="Script" path="res://PerryParry/scripts/difficulty_bar.gd" id="difficulty"]
+[ext_resource type="FontFile" path="res://PerryParry/assets/Extra/BoldPixels.ttf" id="difficulty_font"]
+
 [node name="HUD" type="CanvasLayer" unique_id=768987945]
 script = ExtResource("1_gqv5s")
 
@@ -24,12 +27,11 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -171.0
-offset_bottom = 110.0
+offset_left = -238.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 116.0
 grow_horizontal = 0
-offset_transform_enabled = true
-offset_transform_position = Vector2(-34.07, 11.76)
-offset_transform_scale = Vector2(1.28, 1.28)
 
 [node name="XPPanel" parent="Control/TopRight" unique_id=1885449737 instance=ExtResource("2_7cmbb")]
 unique_name_in_owner = true
@@ -43,28 +45,22 @@ offset_bottom = 120.0
 
 [node name="MarginContainer" type="MarginContainer" parent="Control/TopLeft" unique_id=1221403235]
 layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
 
 [node name="VBoxContainer" type="VBoxContainer" parent="Control/TopLeft/MarginContainer" unique_id=1817847938]
 layout_mode = 2
 size_flags_horizontal = 0
-offset_transform_enabled = true
-offset_transform_position = Vector2(36.21, 9.735)
-offset_transform_scale = Vector2(2.015, 2.015)
 
 [node name="HealthPanel" parent="Control/TopLeft/MarginContainer/VBoxContainer" unique_id=1312514707 instance=ExtResource("1_50c0h")]
 unique_name_in_owner = true
 layout_mode = 2
-offset_transform_enabled = true
-offset_transform_position = Vector2(4.96, 0)
 
 [node name="CooldownPanel" parent="Control/TopLeft/MarginContainer/VBoxContainer" unique_id=459321251 instance=ExtResource("2_7g0iq")]
 unique_name_in_owner = true
 layout_mode = 2
-offset_transform_enabled = true
 
 [node name="BottomLeft" type="MarginContainer" parent="Control" unique_id=19763155]
 custom_minimum_size = Vector2(400, 120)
@@ -72,16 +68,16 @@ layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_top = -178.0
+offset_top = -126.0
 offset_right = 400.0
 grow_vertical = 0
 
 [node name="MarginContainer" type="MarginContainer" parent="Control/BottomLeft" unique_id=1704664415]
 layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
 
 [node name="VBoxContainer" type="HBoxContainer" parent="Control/BottomLeft/MarginContainer" unique_id=1972249238]
 layout_mode = 2
@@ -96,9 +92,6 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-offset_transform_enabled = true
-offset_transform_position = Vector2(34.565, 5.205)
-offset_transform_scale = Vector2(1.44, 1.44)
 
 [node name="Overlay" type="Control" parent="Control" unique_id=882238175]
 layout_mode = 1
@@ -121,7 +114,27 @@ grow_horizontal = 2
 
 [node name="VBox" type="VBoxContainer" parent="Control/TopCenter" unique_id=123984712]
 layout_mode = 2
-alignment = 1
+theme_override_constants/separation = 6
+
+[node name="DifficultyBar" type="Control" parent="Control/TopCenter/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(226, 38)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+script = ExtResource("difficulty")
+
+[node name="Title" type="Label" parent="Control/TopCenter/VBox/DifficultyBar"]
+layout_mode = 1
+anchor_right = 1.0
+offset_bottom = 22.0
+theme_override_fonts/font = ExtResource("difficulty_font")
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_outline_color = Color(0.06, 0.06, 0.11, 1)
+theme_override_constants/outline_size = 5
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "DIFFICULTY  1 / 10"
 
 [node name="WaveLabel" type="Label" parent="Control/TopCenter/VBox" unique_id=98712345]
 unique_name_in_owner = true
@@ -165,19 +178,20 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
-anchors_preset = 8
 anchor_left = 0.5
-anchor_top = 0.5
+anchor_top = 0.25
 anchor_right = 0.5
-anchor_bottom = 0.5
+anchor_bottom = 0.25
 offset_left = -350.0
-offset_top = -40.0
+offset_top = -24.0
 offset_right = 350.0
-offset_bottom = 40.0
+offset_bottom = 24.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(1, 0.2, 0.2, 1)
-theme_override_font_sizes/font_size = 36
+theme_override_colors/font_outline_color = Color(0.07, 0.06, 0.12, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 26
 text = "Defeat the 2 trial chambers before entering"
 horizontal_alignment = 1
 vertical_alignment = 1

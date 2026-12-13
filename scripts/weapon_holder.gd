@@ -32,11 +32,11 @@ func update_weapon(stats: Resource) -> void:
 	if master_weapon_scene:
 		current_weapon = master_weapon_scene.instantiate()
 		current_weapon.stats = stats 
+		current_weapon.wielder = owner_character
 		add_child(current_weapon)
 		
 		current_weapon.position = Vector2.ZERO
 		current_weapon.rotation = 0
-		current_weapon.wielder = owner_character
 		
 		weapon_changed.emit(current_weapon)
 

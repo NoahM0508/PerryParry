@@ -62,7 +62,14 @@ func run() -> void:
 	for index in range(3):
 		menu._choose(index)
 		var deck = manager.get_pool(CORE)
-		check(deck.size() == 3 and menu.cards.get_child_count() == 3, "three visible cores")
+		check(deck.size() == 5 and menu.cards.get_child_count() == 5, "five visible cores")
+		var full := PlayerUpgrades.new()
+		full.max_upgrade_slots = 0
+		for id in ["damage_buff", "window_extension", "parry_accuracy"]:
+			var shared = manager.get_upgrade_by_id(id)
+			check(shared in deck and shared.class_index == -1 and not manager.set_card_enabled(shared, false), "always enabled: " + id)
+			check(manager.apply_card(manager.build_card(shared, full), full) and full.core_levels.has(id), "slot-free: " + id)
+		check(full.player_levels.is_empty() and full.parry_levels.is_empty(), "no regular slots used")
 		for card in deck:
 			check(card.class_index in [-1,index], "class filters preview")
 		await capture("class-" + str(index))

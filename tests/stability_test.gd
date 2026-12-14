@@ -1,0 +1,141 @@
+extends SceneTree
+
+const Catalog := preload("res://PerryParry/scripts/enemy_loadouts.gd")
+const SHOT := preload("res://PerryParry/scenes/energy_projectile.tscn")
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("FAIL: ", message)
+
+func run() -> void:
+	AudioServer.set_bus_mute(0, true)
+	var manager = root.get_node("UpgradeManager")
+	var ids := {}
+	for upgrade in manager.player_upgrades + manager.parry_upgrades + manager.core_upgrades:
+		check(not ids.has(upgrade.id) and not upgrade.id.is_empty(), "unique card " + upgrade.id)
+		ids[upgrade.id] = true
+	check(ids.size() == 31, "all cards loaded")
+	check(Catalog.pools.size() == 6 and Catalog.CATALOG.size() == 17, "all rarities and equipment")
+	for data in Catalog.CATALOG:
+		var projectile = data.projectile_scene.instantiate()
+		check(projectile is Projectile, "load " + data.weapon_name)
+		projectile.free()
+	await sweep_benchmark()
+	if not "bench" in OS.get_cmdline_user_args():
+		await overtime(manager)
+	print("Stability failures: ", failures)
+	if failures:
+		quit(1)
+	else:
+		root.get_node("MusicManager").request_quit()
+
+func sweep_benchmark() -> void:
+	var world := Node2D.new()
+	root.add_child(world)
+	current_scene = world
+	for i in range(18):
+		var ally := CharacterBody2D.new()
+		ally.add_to_group("Enemies")
+		ally.position = Vector2(24+i*12,0)
+		var shape := CollisionShape2D.new()
+		shape.shape = CircleShape2D.new()
+		shape.shape.radius = 4
+		ally.add_child(shape)
+		world.add_child(ally)
+	var wall := StaticBody2D.new()
+	wall.position = Vector2(300,0)
+	var collider := CollisionShape2D.new()
+	collider.shape = CircleShape2D.new()
+	collider.shape.radius = 4
+	wall.add_child(collider)
+	world.add_child(wall)
+	var shots: Array[Projectile] = []
+	for i in range(256):
+		var shot = SHOT.instantiate()
+		shot.position = Vector2(0,50+i*12)
+		shot.shooter = world.get_child(i%18)
+		world.add_child(shot)
+		shot.set_physics_process(false)
+		shots.append(shot)
+	await physics_frame
+	await physics_frame
+	var samples: Array[int] = []
+	for i in range(150):
+		var start := Time.get_ticks_usec()
+		for shot in shots:
+			shot._physics_process(1.0/60)
+		if i >= 10:
+			samples.append(Time.get_ticks_usec() - start)
+	samples.sort()
+	print("SWEEP 256 hostile shots / 18 allies: median ", samples[70], " us, p95 ", samples[133], " us")
+	var probe := shots[0]
+	probe.position = Vector2.ZERO
+	probe.speed = 22000
+	probe._physics_process(1.0/60)
+	check(probe._finished and is_equal_approx(probe.position.x,296), "cross a full crowd and stop at wall in one tick")
+	await process_frame
+	world.queue_free()
+	await process_frame
+	check(get_nodes_in_group("Projectiles").is_empty(), "sweep cleanup")
+
+func overtime(manager) -> void:
+	manager.reset_run_state()
+	manager.ai_level = 10
+	manager.depth = 3
+	seed(8542)
+	change_scene_to_file("res://PerryParry/scenes/boss_arena.tscn")
+	await scene_changed
+	var director = current_scene.get_node("RunDirector")
+	var player = current_scene.get_node("Perry")
+	player.god_mode = true
+	player.xp_to_next_level = 100000000
+	await create_timer(1.1).timeout
+	director._on_spawn_timer_timeout()
+	await process_frame
+	await process_frame
+	get_first_node_in_group("Boss").die()
+	await create_timer(2.7).timeout
+	check(director.is_overtime_active, "overtime enabled")
+	var peak_enemies := 0
+	var peak_shots := 0
+	var retired := 0
+	var minutes := 5 if "long" in OS.get_cmdline_user_args() else 1
+	var initial_nodes := get_node_count()
+	for i in range(3600 * minutes):
+		await physics_frame
+		if i % 3600 == 3599:
+			print("Minute ", (i+1)/3600.0, " nodes ",get_node_count()," orphans ",Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+		var active := get_node_count_in_group("Enemies")
+		peak_enemies = maxi(peak_enemies, active)
+		peak_shots = maxi(peak_shots, get_node_count_in_group("Projectiles"))
+		if i%300 == 299:
+			for enemy in get_nodes_in_group("Enemies").slice(0,4):
+				enemy.die()
+				retired += 1
+	await create_timer(0.6).timeout
+	var unclaimed := get_nodes_in_group("OvertimeXP")
+	print("Unclaimed XP stacks ",unclaimed.size(),", equipment ",get_node_count_in_group("FloorWeapons"))
+	check(unclaimed.size() <= 64, "idle XP stacks bounded")
+	var sample = load("res://PerryParry/scenes/xp_shard.tscn").instantiate()
+	var expected: int = sample.xp_amount * 36 * retired
+	sample.free()
+	var total: int = player.current_xp
+	for shard in unclaimed:
+		total += shard.xp_amount
+	check(total >= expected, "no XP lost during consolidation")
+	print("OVERTIME peak enemies ",peak_enemies,", peak projectiles ",peak_shots,", defeated ",retired)
+	check(peak_enemies > 5 and peak_enemies <= 18 and retired > 18 and peak_shots > 0, "tier 10 population and churn")
+	manager.reset_run_state()
+	change_scene_to_file("res://PerryParry/scenes/generated_dungeon.tscn")
+	await scene_changed
+	await physics_frame
+	check(get_node_count_in_group("Enemies") == 0 and get_node_count_in_group("Projectiles") == 0, "fresh scene cleanup")
+	change_scene_to_file("res://PerryParry/scenes/boss_arena.tscn")
+	await scene_changed
+	await physics_frame
+	check(get_node_count() <= initial_nodes+5, "no accumulated scene nodes after return")

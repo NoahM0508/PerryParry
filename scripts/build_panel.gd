@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const Style := preload("res://PerryParry/scripts/upgrade_skin.gd")
+const MASTERY := 3
 @onready var cards := GridContainer.new()
 @onready var summary := Label.new()
 @onready var info := Label.new()
@@ -41,8 +42,8 @@ func _ready() -> void:
 	summary.add_theme_font_size_override("font_size", 19)
 	column.add_child(tabs)
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
-	for i in range(3):
-		_button(tabs, ["Player", "Parry", "Core"][i], _show_pool.bind(i))
+	for i in range(4):
+		_button(tabs, ["Player", "Parry", "Core", "Mastery"][i], _show_pool.bind(i))
 	column.add_child(cards)
 	cards.columns = 3
 	cards.custom_minimum_size = Vector2(896, 228)
@@ -80,9 +81,11 @@ func _choose(index: int) -> void:
 	UpgradeManager.build_index = index
 	for item in builds.get_children():
 		Style.action(item, item.get_index() == index)
-	summary.text = UpgradeManager.ABILITY_NAMES[index].to_upper() + "\n" + UpgradeManager.BUILD_PASSIVES[index]
+	var stats: Dictionary = UpgradeManager.records.profile.classes.get(UpgradeManager.BUILDS[index], {})
+	var rank_value := UpgradeManager.Mastery.rank(UpgradeManager.Mastery.points(stats))
+	summary.text = UpgradeManager.ABILITY_NAMES[index].to_upper() + "   /   Mastery %d\n" % rank_value + UpgradeManager.BUILD_PASSIVES[index]
 	summary.modulate = UpgradeManager.BUILD_TINTS[index]
-	if pool == UpgradeData.UpgradeType.CORE:
+	if pool in [UpgradeData.UpgradeType.CORE, MASTERY]:
 		_show_pool(pool)
 
 func _show_pool(index: int) -> void:
@@ -92,7 +95,14 @@ func _show_pool(index: int) -> void:
 	for item in cards.get_children():
 		cards.remove_child(item)
 		item.queue_free()
+	if index == MASTERY:
+		cards.columns = 1
+		var mastery := preload("res://PerryParry/scripts/mastery_panel.gd").new()
+		cards.add_child(mastery)
+		mastery.setup(UpgradeManager.build_index, info)
+		return
 	var deck := UpgradeManager.get_pool(index)
+	cards.columns = deck.size() if index == UpgradeData.UpgradeType.CORE else 3
 	if index == UpgradeData.UpgradeType.CORE:
 		deck.sort_custom(func(a, b): return a.class_index > b.class_index)
 		for data in deck:
@@ -120,33 +130,34 @@ func _core_preview(data: UpgradeData) -> void:
 	var panel := PanelContainer.new()
 	var frame := Style.box(Style.PANEL, Color.WHITE)
 	for side in [SIDE_LEFT, SIDE_RIGHT]:
-		frame.set_content_margin(side, 14)
+		frame.set_content_margin(side, 8)
 	panel.add_theme_stylebox_override("panel", frame)
-	panel.custom_minimum_size = Vector2(292, 228)
+	panel.custom_minimum_size = Vector2(171, 228)
 	cards.add_child(panel)
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_BEGIN
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", 5)
 	panel.add_child(column)
 	var icon := TextureRect.new()
 	icon.texture = data.icon
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size.y = 52
+	icon.custom_minimum_size.y = 44
 	column.add_child(icon)
-	var unit := str({"resonance":"%", "tailwind":"%", "golden_eye":" deg", "long_stride":" s"}.get(data.id, ""))
-	var bonus := "Common   +" + String.num(data.increase_amount, 1).trim_suffix(".0") + unit
+	var unit := str({"resonance":"%", "tailwind":"%", "golden_eye":" deg", "long_stride":" s", "window_extension":" s"}.get(data.id, ""))
+	var amount := String.num(data.increase_amount, 2).trim_suffix(".0")
+	var bonus := ("Shared" if data.class_index == -1 else "Common") + "  +" + amount + unit
 	var description := data.description
 	if data.id == "parry_accuracy":
-		bonus = "Shared   /   +1 power rank"
-		description = "Reflections gain 25% speed, 20% damage and 6 degrees less spread per rank. After 10, gain extra parry XP."
+		bonus = "Shared  +1 rank"
+		description = "-6 deg spread, +25% speed and +20% damage per rank. After 10, gain parry XP."
 	for line in [data.title, bonus, description]:
 		var label := Label.new()
 		label.text = line
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.add_theme_font_size_override("font_size", 20 if line == data.title else 17)
+		label.add_theme_font_size_override("font_size", 18 if line == data.title else 16)
 		if line == data.title:
 			label.modulate = Color("ffda86")
 		elif line == bonus:
@@ -154,7 +165,7 @@ func _core_preview(data: UpgradeData) -> void:
 		column.add_child(label)
 
 func _refresh() -> void:
-	if pool == UpgradeData.UpgradeType.CORE:
+	if pool in [UpgradeData.UpgradeType.CORE, MASTERY]:
 		return
 	var deck := UpgradeManager.get_pool(pool)
 	for b in cards.get_children():
@@ -175,6 +186,8 @@ func _toggle(data: UpgradeData) -> void:
 
 func _reset() -> void:
 	UpgradeManager.disabled_cards.clear()
+	UpgradeManager.looks.clear()
+	UpgradeManager.alternate_starters.clear()
 	_choose(0)
 	_refresh()
 

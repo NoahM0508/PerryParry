@@ -7,9 +7,11 @@
 script = ExtResource("1")
 id = "demolitionist"
 title = "Demolitionist"
-description = "Deal triple damage to destructible walls. Walls destroyed by your attacks drop a bonus 20-XP shard."
+description = "Deal triple damage to destructible walls. Destroy them to earn bonus XP."
 icon = ExtResource("2")
 max_level = 1
 repeatable = false
-scales_with_rarity = false
+increase_amount = 20
+rarity_step = 5
+bonus_suffix = " XP per wall"
 stat_name = "demolitionist"

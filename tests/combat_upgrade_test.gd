@@ -53,7 +53,7 @@ func _run() -> void:
 	await test_swept_projectiles()
 	await create_timer(0.6).timeout
 	check(not paused, "Combat tests did not accidentally open an upgrade screen")
-	check(checks == 150, "All combat test sections executed")
+	check(checks == 339, "All combat test sections executed")
 	if "capture" in OS.get_cmdline_user_args():
 		await preview_cards()
 	world.queue_free()
@@ -124,17 +124,17 @@ func clear_projectiles() -> void:
 	await physics_frame
 
 func test_catalog() -> void:
-	check(manager.player_upgrades.size() == 15 and manager.parry_upgrades.size() == 9 and manager.core_upgrades.size() == 7, "Catalog loads all shared and class resources")
+	check(manager.player_upgrades.size() == 14 and manager.parry_upgrades.size() == 8 and manager.core_upgrades.size() == 9, "Catalog loads all shared and class resources")
 	var fields := {
 		"armor": "armor_rating", "evasion": "evasion_chance", "damage_buff": "bonus_damage",
 		"fire_rate": "fire_rate_multiplier", "life_steal": "life_steal", "max_hp": "bonus_max_health",
 		"movement_speed": "bonus_move_speed", "Passive Regen": "passive_regen",
-		"crit_overload": "has_crit_overload", "bullet_dup": "duplication_count", "explosive_ret": "has_explosive",
-		"heal_deflect": "heal_on_deflect", "shockwave": "has_shockwave", "window_extension": "window_extension",
-		"parry_accuracy": "parry_accuracy_level", "kinetic_battery": "kinetic_battery", "bullet_vortex": "has_bullet_vortex",
-		"chronoshift": "has_chronoshift", "ricochet": "ricochet_bonus", "shrapnel_rounds": "shrapnel_rank",
-		"dash_strike": "has_dash_strike", "heavy_caliber": "piercing_bonus", "berserker": "has_berserker",
-		"overclocked_chamber": "has_overclocked_chamber", "demolitionist": "has_demolitionist"
+		"crit_overload": "crit_duration", "bullet_dup": "duplication_count", "explosive_ret": "retaliation_damage",
+		"heal_deflect": "heal_on_deflect", "shockwave": "wave_damage", "window_extension": "window_extension",
+		"parry_accuracy": "parry_accuracy_level", "kinetic_battery": "kinetic_battery", "bullet_vortex": "vortex_reach",
+		"chronoshift": "slow_duration", "ricochet": "ricochet_bonus", "shrapnel_rounds": "shrapnel_rank",
+		"dash_strike": "dash_damage", "heavy_caliber": "piercing_bonus", "berserker": "berserk_rate",
+		"overclocked_chamber": "chamber_reduction", "demolitionist": "demolition_xp"
 	}
 	for id in fields:
 		reset_player()
@@ -146,6 +146,30 @@ func test_catalog() -> void:
 		player.upgrades.reset_upgrades()
 		player.rebuild_stats()
 		check(player.combat_stats.get(fields[id]) == baseline, "%s resets without leaving a permanent buff" % id)
+	fields.merge({"golden_eye":"perfect_angle_bonus", "resonance":"echo_fraction",
+		"rampart":"shield_capacity", "reforge":"shield_gain",
+		"long_stride":"surge_duration", "tailwind":"surge_fire_bonus"})
+	var catalog: Array = manager.player_upgrades + manager.parry_upgrades + manager.core_upgrades
+	check(catalog.size() == fields.size(), "Every upgrade has a rarity check")
+	var saved_class: int = manager.build_index
+	var exclusions: Dictionary = manager.disabled_cards.duplicate()
+	manager.disabled_cards.clear()
+	for data in catalog:
+		manager.build_index = maxi(0, data.class_index)
+		var previous := 0.0
+		for tier in UpgradeData.Rarity.values():
+			reset_player()
+			var offer: UpgradeCardData = manager.build_card(data, player.upgrades)
+			offer.rarity = tier
+			offer.bonus_amount = data.bonus_for(tier, manager.RARITY_MULTIPLIERS[tier])
+			var applied: bool = manager.apply_card(offer, player.upgrades)
+			player.rebuild_stats()
+			var power := float(player.combat_stats.get(fields[data.id]))
+			check(applied and power > previous and player.upgrades.get_upgrade_level(data.id, data.type) == 1, "%s scales at rarity %d" % [data.id,tier])
+			previous = power
+	manager.build_index = saved_class
+	manager.disabled_cards = exclusions
+	reset_player()
 	for id in ["kinetic_battery", "ricochet", "heavy_caliber", "shrapnel_rounds"]:
 		var card: UpgradeCardData = manager.build_card(manager.get_upgrade_by_id(id), player.upgrades)
 		check(card.bonus_amount == 1.0 + card.rarity * 0.5, "%s bonus matches rolled rarity" % id)
@@ -386,6 +410,8 @@ func test_status_and_dash() -> void:
 	grant("dash_strike")
 	enemy = enemy_at(Vector2(50, 0), 100)
 	player.start_dash(Vector2.RIGHT)
+	check(close(player.velocity.length(), player.dash_speed * 1.25), "Dash Strike travels farther")
+	check(close(player.invincibility_timer, player.invincibility_duration + 0.1), "Dash Strike adds protection")
 	player.ignore_dash_enemies()
 	check(enemy in player.get_collision_exceptions(), "Dash Strike temporarily permits passing through enemies")
 	player.process_dash_strike(Vector2.ZERO, Vector2(80, 0))

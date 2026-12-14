@@ -22,9 +22,31 @@ var survival_elapsed: float = 0.0
 var arena_cleared_recorded: bool = false
 
 var boss_ref: Node = null
+@onready var balance := Label.new()
+
+func _update_balance(amount: int) -> void:
+	balance.text = str(amount)
 
 func _ready() -> void:
 	add_to_group("HUD")
+	var wallet := HBoxContainer.new()
+	wallet.name = "Coins"
+	wallet.position = Vector2(18,152)
+	wallet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	$Control.add_child(wallet)
+	var coin := TextureRect.new()
+	coin.texture = preload("res://PerryParry/assets/UI/TinyPixelUI_Free/PNG/1x/icons/coin.png")
+	coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	coin.custom_minimum_size = Vector2(20,20)
+	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wallet.add_child(coin)
+	balance.add_theme_font_size_override("font_size", 18)
+	balance.add_theme_constant_override("outline_size", 4)
+	balance.modulate = Color("ffdd86")
+	wallet.add_child(balance)
+	_update_balance(UpgradeManager.coins)
+	UpgradeManager.coins_changed.connect(_update_balance)
 	$Control.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	for label in [wave_label, survival_label, boss_name_label]:
 		label.add_theme_color_override("font_outline_color", Color("171329"))
@@ -83,6 +105,8 @@ func _process(delta: float) -> void:
 			wave_str = "WAVE %d/%d - " % [cur_w, total_w]
 
 			var active_list = director.get("active_wave_enemies")
+			if director.finale:
+				wave_str = "GUARDIANS   /   "
 			if active_list is Array:
 				for e in active_list:
 					if is_instance_valid(e) and not e.is_queued_for_deletion():
@@ -104,15 +128,12 @@ func _process(delta: float) -> void:
 
 		if boss_ref and is_instance_valid(boss_ref) and boss_progress_bar and not boss_defeated:
 			if boss_ref is BossEnemy:
-				var phase_name: String = ["BARRAGE", "CHARGE", "STORM"][boss_ref.phase]
-				boss_name_label.text = "BOSS   /   " + ("STAGGERED" if boss_ref.stun_timer > 0 else phase_name)
+				var phase_name: String = boss_ref.phase_title()
+				boss_name_label.text = boss_ref.title() + "   /   " + ("STAGGERED" if boss_ref.stun_timer > 0 else phase_name)
 			var max_hp = boss_ref.get("max_health")
 			var cur_hp = boss_ref.get("current_health")
 			if max_hp != null and cur_hp != null and max_hp > 0:
 				boss_progress_bar.value = clamp((float(cur_hp) / float(max_hp)) * 100.0, 0.0, 100.0)
-
-			if cur_hp != null and cur_hp <= 0:
-				on_boss_defeated()
 
 	# --- OVERTIME SURVIVAL TIMER ---
 	if is_overtime:
@@ -125,7 +146,7 @@ func _process(delta: float) -> void:
 			var secs: float = fmod(survival_elapsed, 60.0)
 			survival_label.text = "SURVIVAL TIME: %02d:%04.1f" % [mins, secs]
 
-func on_boss_defeated() -> void:
+func on_boss_defeated(final_clear: bool) -> void:
 	if boss_defeated:
 		return
 	boss_defeated = true
@@ -133,9 +154,12 @@ func on_boss_defeated() -> void:
 		boss_progress_bar.value = 0.0
 	if boss_box:
 		boss_box.visible = false
+	if not final_clear:
+		show_banner_message("GATE OPEN   /   Return to the entrance", Color("ffda76"), 4.0)
+		return
 	show_banner_message("YOU WON!", Color.GREEN, 2.5)
 
-	await get_tree().create_timer(2.5).timeout
+	await get_tree().create_timer(2.5, false).timeout
 	show_banner_message("SURVIVE!", Color.RED, 3.0)
 
 	is_overtime = true

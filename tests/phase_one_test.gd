@@ -20,6 +20,7 @@ func _run() -> void:
 		await preview()
 	else:
 		await test_player_feedback()
+		await test_retreat()
 		await test_warnings()
 		await test_breakable_cover()
 	world.queue_free()
@@ -70,6 +71,37 @@ func make_attacker() -> CharacterBody2D:
 	foe.can_attack = true
 	foe.change_state(foe.State.ATTACK)
 	return foe
+
+func test_retreat() -> void:
+	player.position = Vector2(140,120)
+	var foe := make_attacker()
+	foe.ai_level = 5
+	foe.current_health = 10
+	foe.change_state(foe.State.COVER)
+	await physics_frame
+	foe._physics_process(0.01)
+	check(foe.velocity.x > 0 and foe.attack_warning.visible and foe.weapon.current_ammo == 8, "Retreating enemy moves and warns")
+	foe._physics_process(foe.warning_duration + 0.01)
+	check(foe.weapon.current_ammo == 7 and foe.attack_cooldown_remaining < foe.attack_cooldown, "Faster return fire while fleeing")
+	await clear_projectiles()
+	foe.can_attack = true
+	foe.weapon.can_shoot = true
+	foe._physics_process(0.01)
+	var barrier := wall_at(Vector2(210,120), Vector2(16,180))
+	await physics_frame
+	await physics_frame
+	foe._physics_process(0.4)
+	check(not foe.attack_warning.visible and foe.weapon.current_ammo == 7 and foe.current_state == foe.State.HEAL, "Cover cancels a retreat shot")
+	foe._on_state_timer_timeout()
+	check(foe.current_health > 10, "Heals while sheltered")
+	barrier.queue_free()
+	await physics_frame
+	await physics_frame
+	foe._physics_process(0.01)
+	foe._physics_process(0.01)
+	check(foe.current_state == foe.State.COVER and foe.attack_warning.visible, "Pursuit interrupts healing and restarts warning")
+	foe.queue_free()
+	await physics_frame
 
 func test_warnings() -> void:
 	player.position = Vector2(140,120)

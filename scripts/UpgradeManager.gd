@@ -1,6 +1,14 @@
 extends Node
 
+var records := preload("res://PerryParry/scripts/run_records.gd").new()
+const Mastery := preload("res://PerryParry/scripts/mastery.gd")
+
 signal difficulty_changed(tier: int, progress: int)
+signal coins_changed(amount: int)
+var coins := 0:
+	set(value):
+		coins = maxi(0, value)
+		coins_changed.emit(coins)
 const KILLS_PER_TIER := 6
 const MAX_TIER := 10
 
@@ -25,7 +33,34 @@ const BUILD_PASSIVES := [
 ]
 var build_index := 0
 var disabled_cards := {}
+var looks := {}
+var alternate_starters := {}
 const PROFILE := "user://build.cfg"
+
+func equip_look(hero: String, key: String) -> bool:
+	if hero not in BUILDS or key == "starter" or not Mastery.available(hero, key, records.profile):
+		return false
+	looks[hero] = key
+	return true
+
+func equip_starter(hero: String, alternate: bool) -> bool:
+	if hero not in BUILDS or (alternate and not Mastery.available(hero, "starter", records.profile)):
+		return false
+	alternate_starters[hero] = alternate
+	return true
+
+func player_tint() -> Color:
+	var hero: String = BUILDS[build_index]
+	var key: String = looks.get(hero, "default")
+	if not Mastery.available(hero, key, records.profile):
+		return BUILD_TINTS[build_index]
+	return Mastery.color(hero, key, BUILD_TINTS[build_index])
+
+func starter(default_item: Resource) -> Resource:
+	var hero: String = BUILDS[build_index]
+	if alternate_starters.get(hero, false) and Mastery.available(hero, "starter", records.profile):
+		return Mastery.STARTERS[hero]
+	return default_item
 
 func set_card_enabled(data: UpgradeData, enabled: bool) -> bool:
 	if data.type == UpgradeData.UpgradeType.CORE:
@@ -43,8 +78,17 @@ func load_build(path := PROFILE) -> void:
 	var profile := ConfigFile.new()
 	build_index = 0
 	disabled_cards.clear()
+	looks.clear()
+	alternate_starters.clear()
 	if profile.load(path) != OK:
 		return
+	for hero in BUILDS:
+		var key = profile.get_value(hero, "look", "default")
+		if key is String:
+			equip_look(hero, key)
+		var alternate = profile.get_value(hero, "alternate", false)
+		if alternate is bool:
+			equip_starter(hero, alternate)
 	var choice = profile.get_value("build", "class", 0)
 	if typeof(choice) == TYPE_INT and choice >= 0 and choice < BUILDS.size():
 		build_index = choice
@@ -58,6 +102,9 @@ func save_build(path := PROFILE) -> Error:
 	var profile := ConfigFile.new()
 	profile.set_value("build", "class", build_index)
 	profile.set_value("build", "disabled", disabled_cards.keys())
+	for hero in BUILDS:
+		profile.set_value(hero, "look", looks.get(hero, "default"))
+		profile.set_value(hero, "alternate", alternate_starters.get(hero, false))
 	return profile.save(path)
 
 @export var starting_rerolls: int = 1
@@ -104,6 +151,9 @@ func load_upgrade_folder(path: String):
 	dir.list_dir_end()
 
 func _ready():
+	# Standalone test SceneTrees must never write to the player's profile.
+	if get_tree().get_script() == null:
+		records.load_profile("user://records.json")
 	rerolls_remaining = starting_rerolls
 	load_upgrade_folder("res://PerryParry/resources/Upgrades/Player/")
 	load_upgrade_folder("res://PerryParry/resources/Upgrades/Parry/")
@@ -283,6 +333,10 @@ func apply_all_upgrades(upgrades: PlayerUpgrades, stats: CombatStats):
 
 			apply_single_upgrade(upgrade, amount, stats)
 	var ranks := clampi(stats.parry_accuracy_level, 0, 10)
+	stats.damage_multiplier *= pow(1.2, pact_count("ember"))
+	var stone := pact_count("stone")
+	stats.armor_rating += 4 * stone
+	stats.move_speed_multiplier *= pow(0.9, stone)
 	match build_index:
 		Build.GUARDIAN:
 			stats.bonus_max_health += 20 + 2 * ranks
@@ -314,15 +368,15 @@ func apply_single_upgrade(upgrade: UpgradeData, amount: float, stats: CombatStat
 
 		# === PARRY UPGRADES ===
 		"crit_overload":
-			stats.has_crit_overload = true
+			stats.crit_duration = amount
 		"duplication_count":
 			stats.duplication_count += int(amount)
 		"explosive":
-			stats.has_explosive = true
+			stats.retaliation_damage = roundi(amount)
 		"heal_deflect":
 			stats.heal_on_deflect += amount
 		"shockwave":
-			stats.has_shockwave = true
+			stats.wave_damage = roundi(amount)
 		"window_extension":
 			stats.window_extension += amount
 
@@ -344,23 +398,23 @@ func apply_single_upgrade(upgrade: UpgradeData, amount: float, stats: CombatStat
 		"kinetic_battery":
 			stats.kinetic_battery = amount
 		"bullet_vortex":
-			stats.has_bullet_vortex = true
+			stats.vortex_reach = amount
 		"chronoshift":
-			stats.has_chronoshift = true
+			stats.slow_duration = amount
 		"ricochet":
 			stats.ricochet_bonus = amount
 		"shrapnel_rounds":
 			stats.shrapnel_rank = amount
 		"dash_strike":
-			stats.has_dash_strike = true
+			stats.dash_damage = roundi(amount)
 		"heavy_caliber":
 			stats.piercing_bonus += amount
 		"berserker":
-			stats.has_berserker = true
+			stats.berserk_rate = amount
 		"overclocked_chamber":
-			stats.has_overclocked_chamber = true
+			stats.chamber_reduction = amount
 		"demolitionist":
-			stats.has_demolitionist = true
+			stats.demolition_xp = roundi(amount)
 
 # =====================================================
 # PERSISTENT PLAYER & RUN STATE ACROSS SCENE TRANSITIONS
@@ -368,6 +422,28 @@ func apply_single_upgrade(upgrade: UpgradeData, amount: float, stats: CombatStat
 
 var saved_player_data: Dictionary = {}
 var dungeon: Dictionary = {}
+const DEPTH_NAMES := ["CATACOMBS", "HOLLOW KEEP", "INFERNO"]
+var depth := 1
+var run_seed := 0
+var previous_pacts := {}
+
+func pact_count(kind: String) -> int:
+	var choice := "power" if kind == "ember" else "armor"
+	return int(previous_pacts.get(kind,0)) + int(dungeon.get("blessings",{}).get(kind) == choice)
+
+func descend() -> void:
+	# Player state, class, economy, difficulty and records belong to the whole run.
+	for kind in ["ember","stone"]:
+		previous_pacts[kind] = pact_count(kind)
+	depth += 1
+	cleared_arena_rooms_count = 0
+	return_door_id = 0
+	target_door_id = 0
+	is_returning_to_maze = false
+	return_spawn_position = Vector2.ZERO
+	scene_dropped_weapons.clear()
+	dungeon = {}
+
 var dungeon_time := 0.0
 var has_saved_data: bool = false
 var return_spawn_position: Vector2 = Vector2.ZERO
@@ -375,7 +451,8 @@ var return_door_id: int = 0
 var target_door_id: int = 0
 var is_returning_to_maze: bool = false
 var cleared_arena_rooms_count: int = 0
-var best_survival_time: float = 0.0
+var best_survival_time: float:
+	get: return records.profile.totals.get("best_overtime", 0.0)
 var current_survival_time: float = 0.0
 var total_kills: int = 0
 var ai_level: int = 1
@@ -386,6 +463,11 @@ func _physics_process(delta: float) -> void:
 		dungeon_time += delta
 
 func reset_run_state(player: Node = null) -> void:
+	records.reset()
+	coins = 0
+	depth = 1
+	run_seed = 0
+	previous_pacts.clear()
 	dungeon.clear()
 	dungeon_time = 0.0
 	rerolls_remaining = starting_rerolls
@@ -413,6 +495,8 @@ func reset_run_state(player: Node = null) -> void:
 
 func record_kill() -> void:
 	total_kills += 1
+	if not dungeon.is_empty():
+		coins += 1
 	if ai_level < MAX_TIER:
 		ai_level = mini(1 + floori(float(total_kills) / KILLS_PER_TIER), MAX_TIER)
 		difficulty_changed.emit(ai_level, tier_progress())
@@ -433,8 +517,6 @@ func record_arena_room_cleared() -> void:
 
 func update_survival_time(elapsed: float) -> void:
 	current_survival_time = elapsed
-	if current_survival_time > best_survival_time:
-		best_survival_time = current_survival_time
 
 func save_player_state(player: Node) -> void:
 	if player == null:

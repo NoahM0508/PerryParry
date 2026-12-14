@@ -7,9 +7,11 @@
 script = ExtResource("1")
 id = "dash_strike"
 title = "Dash Strike"
-description = "Dash through enemies to deal 15 base damage and knockback. Struck enemies take 30% extra damage for 3 seconds."
+description = "Dash 25% farther with 0.1s extra protection. Knock enemies back and expose them to +30% damage for 3s."
 icon = ExtResource("2")
 max_level = 1
 repeatable = false
-scales_with_rarity = false
+increase_amount = 15
+rarity_step = 5
+bonus_suffix = " dash damage"
 stat_name = "dash_strike"

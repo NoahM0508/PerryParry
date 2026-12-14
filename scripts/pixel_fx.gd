@@ -13,6 +13,11 @@ static func burst(source: Node2D, at: Vector2, sheet: Texture2D, diameter: float
 	var scene := source.get_tree().current_scene
 	if not scene or not source.get_viewport_rect().grow(100).has_point(source.get_canvas_transform() * at):
 		return
+	if diameter >= 30:
+		var lighting := source.get_tree().get_first_node_in_group("DungeonLighting")
+		if lighting:
+			var light_color := Color("ff7329") if sheet == FIRE else (Color("52efff") if sheet == SHOCK else tint)
+			lighting.flash_at(at, diameter, light_color, duration)
 	var fx := Sprite2D.new()
 	fx.texture = sheet
 	fx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

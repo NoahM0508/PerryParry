@@ -11,6 +11,8 @@ const CombatEffects = preload("res://PerryParry/scripts/combat_effects.gd")
 		god_mode = value and OS.is_debug_build()
 		if is_node_ready() and upgrades:
 			upgrades.debug_unlimited = god_mode
+			if god_mode:
+				UpgradeManager.records.mark_practice()
 
 @export_category("Weapon System")
 @export var starting_weapon_stats: Resource 
@@ -49,13 +51,10 @@ const CombatEffects = preload("res://PerryParry/scripts/combat_effects.gd")
 @export_category("Parry Effects")
 ## Changes only ring artwork, not the damage or stun radius.
 @export_range(0.2, 1.0, 0.05) var parry_fx_scale := 0.65
-@export var crit_overload_duration: float = 1.0
 @export var crit_overload_bonus: float = 0.5
 @export var parry_duplicate_spread_degrees: float = 24.0
 @export var explosive_retaliation_radius: float = 80.0
-@export var explosive_retaliation_damage: int = 30
 @export var shockwave_radius: float = 90.0
-@export var shockwave_damage: int = 12
 @export var shockwave_push_distance: float = 32.0
 @export var perfect_parry_damage_multiplier: float = 2.5
 
@@ -119,6 +118,40 @@ var surge_timer := 0.0
 
 # --- DIRECTIONAL PARRY STATE ---
 var parry_aim_direction: Vector2 = Vector2.RIGHT
+var stick_aim := Vector2.ZERO
+var _stick_axes := Vector2.ZERO
+var _aim_device := -1
+
+func aim_point() -> Vector2:
+	if stick_aim.is_zero_approx():
+		return get_global_mouse_position()
+	return global_position + stick_aim * 128.0
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
+		if event.device != _aim_device:
+			if absf(event.axis_value) < 0.24:
+				return
+			_aim_device = event.device
+			_stick_axes = Vector2.ZERO
+		if event.axis == JOY_AXIS_RIGHT_X:
+			_stick_axes.x = event.axis_value
+		else:
+			_stick_axes.y = event.axis_value
+		# Keep the last intentional direction when the stick returns to center.
+		if _stick_axes.length_squared() >= 0.24 * 0.24:
+			stick_aim = _stick_axes.normalized()
+	elif event is InputEventMouseButton or (event is InputEventMouseMotion and not event.relative.is_zero_approx()):
+		_clear_pad_aim()
+
+func _clear_pad_aim() -> void:
+	stick_aim = Vector2.ZERO
+	_stick_axes = Vector2.ZERO
+	_aim_device = -1
+
+func _on_pad_changed(device: int, connected: bool) -> void:
+	if not connected and device == _aim_device:
+		_clear_pad_aim()
 var parried_in_current_window: bool = false
 var parry_active_timer: float = 0.0   ## Counts UP from 0 during active parry window
 var is_perfect_parry: bool = false
@@ -130,10 +163,34 @@ var _dash_targets: Dictionary = {}
 var _dash_exceptions: Array[PhysicsBody2D] = []
 
 
+@onready var world_health := TextureProgressBar.new()
+
+func _update_world_health(current: int, maximum: int) -> void:
+	world_health.max_value = maximum
+	world_health.value = current
+	world_health.visible = current > 0 and current < maximum
+
 func _ready() -> void:
+	Input.joy_connection_changed.connect(_on_pad_changed)
 	add_to_group("Player")
+	var style := preload("res://PerryParry/scripts/upgrade_skin.gd")
+	world_health.name = "PlayerHealth"
+	world_health.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	world_health.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	style.meter(world_health, style.RED, 26)
+	world_health.custom_minimum_size = Vector2(26, 5)
+	world_health.position = Vector2(-16, 14)
+	world_health.size = Vector2(26, 5)
+	world_health.z_index = 55
+	add_child(world_health)
+	health_changed.connect(_update_world_health)
 	PixelFX.shadow(self, Vector2(-3,10), 11)
-	anim.self_modulate = UpgradeManager.BUILD_TINTS[UpgradeManager.build_index]
+	anim.sprite_frames = preload("res://PerryParry/scripts/descent_frames.gd").hero(UpgradeManager.build_index)
+	anim.texture_filter = TEXTURE_FILTER_NEAREST
+	anim.position = Vector2(-3,-6)
+	anim.scale = Vector2.ONE
+	anim.play("Idle")
+	anim.self_modulate = UpgradeManager.player_tint()
 	upgrades = upgrades.duplicate(true) if upgrades != null else PlayerUpgrades.new()
 	if combat_stats:
 		combat_stats.base_max_health = max_health
@@ -180,7 +237,7 @@ func _ready() -> void:
 
 	# Only equip starting weapon on a fresh run when no saved data exists!
 	if not UpgradeManager.has_saved_data and starting_weapon_stats and weapon_inventory.slots[0] == null:
-		weapon_inventory.equip_weapon(starting_weapon_stats, 0)
+		weapon_inventory.equip_weapon(UpgradeManager.starter(starting_weapon_stats), 0)
 
 	# Initialize the HUD if we linked it in the editor!
 	if hud:
@@ -230,10 +287,7 @@ func _physics_process(delta: float) -> void:
 	process_passive_regen(delta)
 
 	# Movement Logic
-	var input_direction: Vector2 = Vector2(
-		Input.get_axis("Left", "Right"),
-		Input.get_axis("Up", "Down")
-	).normalized()
+	var input_direction := Input.get_vector("Left", "Right", "Up", "Down", 0.22).normalized()
 
 	if input_direction.length_squared() > 0.0:
 		last_direction = input_direction
@@ -247,7 +301,7 @@ func _physics_process(delta: float) -> void:
 			start_dash(last_direction)
 
 	if is_dashing:
-		velocity = last_direction * dash_speed
+		velocity = last_direction * get_dash_speed()
 	else:
 		var speed_bonus: float = 1.0 + (combo_count * combo_speed_per_stack)
 		if surge_timer > 0.0:
@@ -276,10 +330,11 @@ func _physics_process(delta: float) -> void:
 		process_dash_strike(previous_position, global_position)
 
 	# --- ANIMATION & FACING LOGIC ---
+	var aim := aim_point() - global_position
+	anim.flip_h = aim.x < 0.0
+	# Keep the grip ahead of Perry without passing the cursor at close range.
+	weapon_holder.position = Vector2(anim.position.x, 1) + (aim * 0.6).limit_length(10.0)
 	if not is_dashing:
-		var is_facing_left: bool = (get_global_mouse_position().x < global_position.x)
-		anim.flip_h = !is_facing_left
-
 		if not is_parrying:
 			if velocity.length_squared() > 0:
 				anim.play("Walk")
@@ -292,15 +347,19 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("Reload"):
 		weapon_holder.reload()
 
+func get_dash_speed() -> float:
+	return dash_speed * (1.25 if combat_stats.has_dash_strike else 1.0)
+
 func start_dash(direction: Vector2) -> void:
 	_dash_targets.clear()
 	is_dashing = true
 	dash_timer = dash_duration
 	dash_cooldown_timer = dash_cooldown
-	invincibility_timer = invincibility_duration
+	var protection := invincibility_duration + (0.1 if combat_stats.has_dash_strike else 0.0)
+	invincibility_timer = maxf(invincibility_timer, protection)
 	last_direction = direction.normalized() if direction.length_squared() > 0.0 else last_direction
 	modulate.a = 0.6
-	velocity = last_direction * dash_speed
+	velocity = last_direction * get_dash_speed()
 
 	anim.play("Dash")
 	if MusicManager.can_play() and audio_dash.stream: audio_dash.play()
@@ -317,10 +376,12 @@ func take_damage(amount: int) -> void:
 		return
 
 	var final_damage: int = max(0, amount - combat_stats.armor_rating)
+	UpgradeManager.records.block(maxi(0, amount - final_damage))
 	if final_damage <= 0:
 		return
 	if shield > 0:
 		var blocked := mini(shield, final_damage)
+		UpgradeManager.records.block(blocked)
 		shield -= blocked
 		final_damage -= blocked
 		PixelFX.burst(self, global_position, PixelFX.SHOCK, 48, Color("80edff"))
@@ -390,6 +451,7 @@ func get_crit_overload_bonus() -> float:
 	return crit_overload_bonus if has_crit_overload_bonus() else 0.0
 
 func die() -> void:
+	UpgradeManager.records.finish(UpgradeManager, self, true)
 	print("Player died")
 	clear_dash_exceptions()
 	is_parrying = false
@@ -444,11 +506,11 @@ func _on_weapon_reload_finished() -> void:
 	emit_signal("weapon_reloaded", weapon_inventory.equipped_slot)
 
 func _unhandled_input(_event: InputEvent) -> void:
-	if Input.is_action_just_pressed("Space") and parry_cooldown_timer <= 0.0 and not is_parrying and not is_dashing and health > 0:
+	if _event.is_action_pressed("Space") and parry_cooldown_timer <= 0.0 and not is_parrying and not is_dashing and health > 0:
 		execute_parry()
-	if Input.is_action_just_pressed("Q"):
+	if _event.is_action_pressed("Q"):
 		drop_active_weapon()
-	elif Input.is_action_just_pressed("Swap_Weapon"):
+	elif _event.is_action_pressed("Swap_Weapon"):
 		weapon_inventory.swap()
 
 func drop_active_weapon() -> void:
@@ -513,8 +575,7 @@ func execute_parry() -> void:
 	# deflection handler, so the player can immediately parry again.
 
 func update_parry_aim_direction() -> void:
-	var mouse_pos: Vector2 = get_global_mouse_position()
-	var new_direction: Vector2 = global_position.direction_to(mouse_pos)
+	var new_direction := global_position.direction_to(aim_point())
 	if new_direction.length_squared() == 0.0:
 		new_direction = parry_aim_direction
 	if new_direction.length_squared() == 0.0:
@@ -611,6 +672,7 @@ func counter_charge(boss: Node2D) -> bool:
 	return true
 
 func _reward_parry(area: Area2D, original_shooter) -> void:
+	UpgradeManager.records.parry(is_perfect_parry, combo_count)
 	_class_parry(area)
 	var contact: Vector2 = area.global_position if area else original_shooter.global_position
 	PixelFX.burst(self, contact, PixelFX.SPARK if is_perfect_parry else PixelFX.HIT,
@@ -699,7 +761,7 @@ func pull_vortex_projectiles(delta: float) -> void:
 	for bullet in get_tree().get_nodes_in_group("Projectiles"):
 		if not bullet.has_method("is_hostile_to") or not bullet.is_hostile_to(self):
 			continue
-		if bullet.global_position.distance_to(global_position) > 120.0:
+		if bullet.global_position.distance_to(global_position) > combat_stats.vortex_reach:
 			continue
 		var next: Vector2 = bullet.global_position.move_toward(destination, 480.0 * delta)
 		if parry_path_is_clear(global_position, bullet.global_position) and parry_path_is_clear(bullet.global_position, next):
@@ -726,7 +788,7 @@ func process_dash_strike(from: Vector2, to: Vector2) -> void:
 		if point.distance_to(enemy.global_position) > 30.0 or not parry_path_is_clear(point, enemy.global_position):
 			continue
 		_dash_targets[id] = true
-		CombatEffects.deal_damage(enemy, combat_stats.scale_damage(15.0), self)
+		CombatEffects.deal_damage(enemy, combat_stats.scale_damage(combat_stats.dash_damage), self)
 		if enemy.has_method("apply_vulnerable"):
 			enemy.apply_vulnerable(3.0)
 		if enemy is CharacterBody2D:
@@ -810,7 +872,7 @@ func process_upgrade_queue() -> void:
 		screen.queue_free()
 
 	# Restore once per queue, never steal the pointer from another window.
-	if restore_cursor and get_window().has_focus() and DisplayServer.get_name() != "headless" and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+	if not OS.has_feature("web") and stick_aim.is_zero_approx() and restore_cursor and get_window().has_focus() and DisplayServer.get_name() != "headless" and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		viewport.warp_mouse(previous_cursor)
 	get_tree().paused = was_paused
 	if is_instance_valid(hud):
@@ -887,22 +949,22 @@ func apply_parry_success_effects(bullet: Area2D, original_shooter) -> void:
 	if combat_stats.has_chronoshift:
 		for enemy in get_tree().get_nodes_in_group("Enemies"):
 			if enemy.global_position.distance_to(global_position) <= 240.0:
-				enemy.apply_chronoshift(0.5)
+				enemy.apply_chronoshift(combat_stats.slow_duration)
 		for projectile in get_tree().get_nodes_in_group("Projectiles"):
 			if projectile.global_position.distance_to(global_position) <= 240.0 and projectile.has_method("apply_chronoshift"):
-				projectile.apply_chronoshift(0.5)
+				projectile.apply_chronoshift(combat_stats.slow_duration)
 	if combat_stats.has_crit_overload:
-		crit_overload_timer = crit_overload_duration
+		crit_overload_timer = combat_stats.crit_duration
 	if combat_stats.heal_on_deflect > 0.0:
 		heal(int(combat_stats.heal_on_deflect))
 	if combat_stats.has_explosive:
 		var origin: Vector2 = bullet.global_position if is_instance_valid(bullet) else global_position
 		if is_instance_valid(original_shooter) and original_shooter is Node2D:
 			origin = original_shooter.global_position
-		damage_nearby_enemies(origin, explosive_retaliation_radius, explosive_retaliation_damage, false)
+		damage_nearby_enemies(origin, explosive_retaliation_radius, combat_stats.retaliation_damage, false)
 		spawn_vfx_ring(origin, explosive_retaliation_radius * parry_fx_scale, Color(1.0, 0.35, 0.1, 0.75))
 	if combat_stats.has_shockwave:
-		damage_nearby_enemies(global_position, shockwave_radius, shockwave_damage, true)
+		damage_nearby_enemies(global_position, shockwave_radius, combat_stats.wave_damage, true)
 		spawn_vfx_ring(global_position, shockwave_radius * parry_fx_scale, Color(0.1, 0.75, 1.0, 0.75))
 
 func spawn_vfx_ring(center_pos: Vector2, target_radius: float, color: Color) -> void:

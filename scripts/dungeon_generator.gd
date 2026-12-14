@@ -5,11 +5,14 @@ const Enemy := preload("res://PerryParry/scenes/Enemy.tscn")
 const Breakable := preload("res://PerryParry/scenes/destructible_wall.tscn")
 const Shard := preload("res://PerryParry/scenes/xp_shard.tscn")
 const Treasure := preload("res://PerryParry/scenes/treasure.tscn")
+const Site := preload("res://PerryParry/scripts/dungeon_site.gd")
 const Door := preload("res://PerryParry/scripts/arena_door.gd")
 const ATLAS := preload("res://PerryParry/assets/tiles/Dungeon/free D.png")
 const TEMPLATES := Layout.TEMPLATES
 var vaults := {}
 var guarded_chests := {}
+var sites := {}
+var encounters := {}
 
 @export var layout_seed: int = 0
 @export_category("Backtracking")
@@ -29,6 +32,7 @@ var floor_cells := {}
 var gates := {}
 var dormant := {}
 @onready var map_panel := preload("res://PerryParry/scripts/maze_map.gd").new()
+@onready var map_hint := Label.new()
 var wall_cells := {}
 var shortcut_cells: Array[Vector2i] = []
 var run: Dictionary
@@ -39,13 +43,21 @@ func _ready() -> void:
 	run = UpgradeManager.dungeon
 	var first_visit := run.is_empty()
 	if first_visit:
-		run.merge({"seed":layout_seed if layout_seed != 0 else randi(), "dead":{},
+		if UpgradeManager.depth == 1:
+			UpgradeManager.run_seed = layout_seed if layout_seed != 0 else randi()
+		var seed_value := UpgradeManager.run_seed
+		if UpgradeManager.depth > 1:
+			seed_value = hash([seed_value, "depth", UpgradeManager.depth])
+		run.merge({"seed":seed_value, "dead":{},
 			"broken":{}, "seals":{}, "cache":false})
 	used_seed = run.seed
+	if first_visit and UpgradeManager.depth == 1:
+		UpgradeManager.records.begin(UpgradeManager.BUILDS[UpgradeManager.build_index], used_seed, perry.god_mode)
 	var backdrop := preload("res://PerryParry/scripts/dungeon_backdrop.gd").new()
 	backdrop.layout_seed = used_seed
 	add_child(backdrop)
 	run.merge({"opened":{}, "explored":{}, "landmarks":{}, "defenders":{}})
+	run.merge({"sold":{}, "blessings":{}, "places":{}, "elite_dead":{}})
 	if not run.has("return_at"):
 		run.return_at = {}
 	rooms = Layout.generate(used_seed)
@@ -66,6 +78,12 @@ func _ready() -> void:
 	var rewards := []
 	for i in range(3):
 		rewards.append(combat_rooms.pop_at(loot_rng.randi_range(0, combat_rooms.size()-1)))
+	# Keep encounters and treasure disjoint, independent of the order rooms are visited.
+	var depth := Layout.distances(rooms, Vector2i.ZERO)
+	combat_rooms.sort_custom(func(a,b): return depth[a] < depth[b])
+	encounters[combat_rooms.pop_front()] = "merchant"
+	for kind in ["ember", "stone", "warden", "tempest"]:
+		encounters[combat_rooms.pop_at(loot_rng.randi_range(0, combat_rooms.size()-1))] = kind
 	for pos: Vector2i in rooms:
 		var room: Dictionary = rooms[pos]
 		match room.kind:
@@ -85,6 +103,13 @@ func _ready() -> void:
 					add_child(shard)
 			"combat":
 				dormant[pos] = room.center
+				if encounters.get(pos) in ["merchant", "ember", "stone"]:
+					var site := Site.new()
+					site.kind = encounters[pos]
+					site.room_id = pos
+					site.position = tiles.map_to_local(room.center)
+					sites[pos] = site
+					add_child(site)
 				if pos in rewards:
 					var chest = Treasure.instantiate()
 					chest.room_id = pos
@@ -110,8 +135,25 @@ func _ready() -> void:
 	map_panel.offset_top = -202
 	map_panel.offset_bottom = -20
 	map_panel.visible = run.get("map_visible", false)
+	map_hint.name = "MinimapHint"
+	map_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	map_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	map_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	map_hint.add_theme_font_size_override("font_size", 16)
+	map_hint.add_theme_constant_override("outline_size", 4)
+	map_hint.add_theme_color_override("font_outline_color", Color("100f1d"))
+	map_hint.add_theme_color_override("font_color", Color("ffe09a"))
+	$Perry/HUD/Control.add_child(map_hint)
+	map_hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	map_hint.offset_left = -252
+	map_hint.offset_right = -20
+	map_hint.offset_top = -74
+	map_hint.offset_bottom = -20
+	SettingsManager.bindings_changed.connect(_update_map_hint)
+	_update_map_hint()
 	if first_visit:
-		$Perry/HUD.show_banner_message("Find the two arena seals", Color.WHITE, 2.5)
+		$Perry/HUD.show_banner_message("%d/3   %s   /   Find two seals" % [UpgradeManager.depth, UpgradeManager.DEPTH_NAMES[UpgradeManager.depth-1]], Color.WHITE, 2.5)
 
 func _plan_floor() -> void:
 	for pos: Vector2i in rooms:
@@ -244,10 +286,21 @@ func _gate(room: Dictionary) -> void:
 	gate.add_child(emblem)
 	add_child(gate)
 
+func _update_map_hint() -> void:
+	var events := InputMap.action_get_events("map")
+	map_hint.visible = not map_panel.visible and not events.is_empty()
+	if events.is_empty():
+		return
+	var binding := events[0].as_text().replace(" - Physical", "").replace(" (Physical)", "")
+	if events[0] is InputEventJoypadButton:
+		binding = "Pad " + str(events[0].button_index)
+	map_hint.text = "Press '%s' for minimap" % binding
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("map"):
 		map_panel.visible = not map_panel.visible
 		run.map_visible = map_panel.visible
+		_update_map_hint()
 		get_viewport().set_input_as_handled()
 
 func _discover(cell: Vector2i) -> void:
@@ -274,6 +327,10 @@ func _discover(cell: Vector2i) -> void:
 			if run.explored.has(point + dir):
 				run.landmarks[point] = -1
 				break
+	for pos in encounters:
+		var point: Vector2i = rooms[pos].center
+		if run.explored.has(point):
+			run.places[point] = encounters[pos]
 	map_panel.queue_redraw()
 
 func _physics_process(_delta: float) -> void:
@@ -302,8 +359,11 @@ func _physics_process(_delta: float) -> void:
 			for offset: Vector2i in _defender_cells(pos, template):
 				var spot: Vector2i = room.center + offset
 				if not run.dead.has(spot):
-					var foe := _spawn(spot)
-					foe.defeated.connect(_remember_kill.bind(spot, pos))
+					var elite := ""
+					if offset == template.spawn_cells[0] and encounters.get(pos) in ["warden", "tempest"]:
+						elite = encounters[pos]
+					var foe := _spawn(spot, elite)
+					foe.defeated.connect(_remember_kill.bind(spot, pos, elite))
 			_check_guards(pos)
 		# Merely passing a nearby corridor does not count as visiting the room.
 		if not visited_here.has(pos):
@@ -352,9 +412,15 @@ func _defender_cells(pos: Vector2i, template: Resource) -> Array[Vector2i]:
 		extras -= 1
 	return cells
 
-func _spawn(spot: Vector2i) -> CharacterBody2D:
+func _spawn(spot: Vector2i, elite := "") -> CharacterBody2D:
 	var foe = Enemy.instantiate()
-	foe.role = foe.Roles.select(hash([used_seed, spot]))
+	foe.elite = elite
+	match elite:
+		"warden": foe.role = foe.Roles.Kind.SENTRY
+		"tempest": foe.role = foe.Roles.Kind.SKIRMISHER
+		_: foe.role = foe.Roles.select(hash([used_seed, spot]), UpgradeManager.depth)
+	if not elite.is_empty() and UpgradeManager.depth == 3:
+		foe.role = foe.Roles.Kind.BRUTE if elite == "warden" else foe.Roles.Kind.IMP
 	foe.position = tiles.map_to_local(spot)
 	add_child(foe)
 	return foe
@@ -397,15 +463,26 @@ func _repopulate(pos: Vector2i, template: Resource) -> void:
 		enemies.append(foe)
 		budget -= 1
 
-func _remember_kill(spot: Vector2i, pos: Vector2i) -> void:
+func _remember_kill(spot: Vector2i, pos: Vector2i, elite := "") -> void:
+	if run.dead.has(spot):
+		return
 	run.dead[spot] = true
+	if not elite.is_empty():
+		run.elite_dead[rooms[pos].center] = true
+		UpgradeManager.coins += 8
+		map_panel.queue_redraw()
+		perry.hud.show_banner_message(elite.to_upper() + "   /   +8 bonus coins", Color("ffdb70"), 1.8)
 	_check_guards(pos)
 
 func _check_guards(pos: Vector2i) -> void:
-	if not guarded_chests.has(pos):
+	if not guarded_chests.has(pos) and not sites.has(pos):
 		return
 	for offset in run.defenders[pos]:
 		if not run.dead.has(rooms[pos].center + offset):
 			return
+	if sites.has(pos):
+		sites[pos].guarded = false
+		sites[pos].refresh()
+		return
 	guarded_chests[pos].unlock()
 	guarded_chests.erase(pos)

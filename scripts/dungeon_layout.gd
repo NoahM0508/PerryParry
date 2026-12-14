@@ -14,7 +14,11 @@ const TEMPLATES := [
 	preload("res://PerryParry/resources/rooms/cloister.tres"),
 	preload("res://PerryParry/resources/rooms/hourglass.tres"),
 	preload("res://PerryParry/resources/rooms/switchback.tres"),
-	preload("res://PerryParry/resources/rooms/trident.tres")
+	preload("res://PerryParry/resources/rooms/trident.tres"),
+	preload("res://PerryParry/resources/rooms/twin_courts.tres"),
+	preload("res://PerryParry/resources/rooms/pinwheel.tres"),
+	preload("res://PerryParry/resources/rooms/causeway.tres"),
+	preload("res://PerryParry/resources/rooms/sunken_steps.tres")
 ]
 
 static func generate(seed_value: int) -> Dictionary:

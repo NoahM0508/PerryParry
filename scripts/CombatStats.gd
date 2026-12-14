@@ -8,11 +8,17 @@ class_name CombatStats
 @export var passive_regen: float = 0.0
 
 # === NEW PARRY STATS ===
-@export var has_crit_overload: bool = false
+var crit_duration := 0.0
+var has_crit_overload: bool:
+	get: return crit_duration > 0
 @export var duplication_count: int = 0
-@export var has_explosive: bool = false
+var retaliation_damage := 0
+var has_explosive: bool:
+	get: return retaliation_damage > 0
 @export var heal_on_deflect: float = 0.0
-@export var has_shockwave: bool = false
+var wave_damage := 0
+var has_shockwave: bool:
+	get: return wave_damage > 0
 @export var window_extension: float = 0.0
 
 # === CORE STATS ===
@@ -25,14 +31,26 @@ var surge_duration := 1.0
 var surge_fire_bonus := 0.0
 
 var kinetic_battery := 0.0
-var has_bullet_vortex: bool = false
-var has_chronoshift: bool = false
+var vortex_reach := 0.0
+var has_bullet_vortex: bool:
+	get: return vortex_reach > 0
+var slow_duration := 0.0
+var has_chronoshift: bool:
+	get: return slow_duration > 0
 var ricochet_bonus := 0.0
 var shrapnel_rank := 0.0
-var has_dash_strike: bool = false
-var has_berserker: bool = false
-var has_overclocked_chamber: bool = false
-var has_demolitionist: bool = false
+var dash_damage := 0
+var has_dash_strike: bool:
+	get: return dash_damage > 0
+var berserk_rate := 0.0
+var has_berserker: bool:
+	get: return berserk_rate > 0
+var chamber_reduction := 0.0
+var has_overclocked_chamber: bool:
+	get: return chamber_reduction > 0
+var demolition_xp := 0
+var has_demolitionist: bool:
+	get: return demolition_xp > 0
 var fire_rate_ranks: int = 0
 
 # --- BASE STATS ---
@@ -69,11 +87,11 @@ func reset():
 	evasion_chance = 0.0
 	life_steal = 0.0
 	passive_regen = 0.0
-	has_crit_overload = false
+	crit_duration = 0.0
 	duplication_count = 0
-	has_explosive = false
+	retaliation_damage = 0
 	heal_on_deflect = 0.0
-	has_shockwave = false
+	wave_damage = 0
 	window_extension = 0.0
 	parry_accuracy_level = 0
 	echo_fraction = 0.4
@@ -83,14 +101,14 @@ func reset():
 	surge_duration = 1.0
 	surge_fire_bonus = 0.0
 	kinetic_battery = 0
-	has_bullet_vortex = false
-	has_chronoshift = false
+	vortex_reach = 0.0
+	slow_duration = 0.0
 	ricochet_bonus = 0
 	shrapnel_rank = 0
-	has_dash_strike = false
-	has_berserker = false
-	has_overclocked_chamber = false
-	has_demolitionist = false
+	dash_damage = 0
+	berserk_rate = 0.0
+	chamber_reduction = 0.0
+	demolition_xp = 0
 	fire_rate_ranks = 0
 
 	bonus_max_health = 0

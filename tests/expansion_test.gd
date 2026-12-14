@@ -37,7 +37,7 @@ func run() -> void:
 	deck._reset()
 	manager.load_build(profile)
 	DirAccess.remove_absolute(profile)
-	check(manager.build_index == 1 and manager.disabled_cards.size() == 9, "profile round trip and deck floor")
+	check(manager.build_index == 1 and manager.disabled_cards.size() == manager.player_upgrades.size() - 6, "profile round trip and deck floor")
 	for card in manager.generate_player_cards(PlayerUpgrades.new()):
 		check(not manager.disabled_cards.has(card.upgrade.id), "draw respects deck")
 	deck._reset()
@@ -99,11 +99,14 @@ func run() -> void:
 		if index == 3:
 			check(enemy.weapon.stats != enemy.drop_stats, "sentry does not change loot")
 	await capture("roles")
-	for factor in [75,110]:
+	for factor in [75,110,130]:
 		settings.values.GUI = factor
 		settings.apply_live()
 		await capture("scale%d" % factor)
 		check(is_equal_approx(player.hud.scale.x, factor/100.0), "HUD scale")
+		for panel in [player.hud.health_panel, player.hud.inventory_panel, player.hud.ammo_panel, maze.map_panel]:
+			var area: Rect2 = panel.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, panel.size)
+			check(root.get_visible_rect().grow(1).encloses(area), "%s in bounds at %d%%" % [panel.name, factor])
 	settings.reset_defaults()
 	var gun = player.weapon_holder.get_weapon()
 	gun.current_ammo = 0

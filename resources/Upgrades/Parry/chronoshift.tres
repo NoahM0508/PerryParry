@@ -7,10 +7,12 @@
 script = ExtResource("1")
 id = "chronoshift"
 title = "Chronoshift"
-description = "Successful parries slow nearby enemies and their projectiles by 50% for 0.5 seconds."
+description = "Successful parries slow nearby enemies and their projectiles by 50%."
 type = 1
 icon = ExtResource("2")
 max_level = 1
 repeatable = false
-scales_with_rarity = false
+increase_amount = 0.5
+rarity_step = 0.1
+bonus_suffix = " s slow"
 stat_name = "chronoshift"

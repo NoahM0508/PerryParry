@@ -64,6 +64,25 @@ func run() -> void:
 	current_scene = maze
 	await physics_frame
 	check_props(maze.tiles.get_node("DungeonDetails"))
+	check(maze.map_hint.visible and maze.map_hint.text == "Press 'M' for minimap", "Default minimap hint")
+	maze._unhandled_input(key(KEY_M))
+	check(maze.map_panel.visible and not maze.map_hint.visible, "Map replaces hint")
+	maze._unhandled_input(key(KEY_M))
+	check(settings.bind("map", key(KEY_J)) == "" and maze.map_hint.text == "Press 'J' for minimap", "Hint follows remap")
+	settings.reset_defaults()
+	check(maze.map_hint.visible and maze.map_hint.text == "Press 'M' for minimap", "Hint follows reset")
+	check(not player.world_health.visible, "No health bar at full HP")
+	player.god_mode = false
+	player.invincibility_timer = 0
+	player.take_damage(36)
+	check(player.world_health.visible and player.world_health.value == player.max_health - 36, "World bar shows missing health")
+	await shot("player-health")
+	player.heal(10)
+	check(player.world_health.value == player.health and player.world_health.visible, "Partial healing updates bar")
+	player.heal(999)
+	check(not player.world_health.visible, "Full healing hides bar")
+	player.invincibility_timer = 0
+	player.god_mode = true
 	check(player.hud.scale.is_equal_approx(Vector2(1.2,1.2)), "Larger HUD by default")
 	player.invincibility_timer = 0
 	player.take_damage(999)
@@ -86,6 +105,7 @@ func run() -> void:
 		var mouse := Vector2(zoom * 6, 215)
 		gun._update_reload_cursor(0.016, mouse)
 		var center: Vector2 = gun.reload_sprite.get_global_transform_with_canvas().origin
+		check(gun.reload_crosshair.is_visible_in_tree() and gun.reload_crosshair.get_global_transform_with_canvas().origin.is_equal_approx(center), "Spinner tracks rendered crosshair")
 		check(gun.reload_sprite.visible and center.is_equal_approx(mouse), "Reload at zoom %d: %s vs cursor %s" % [zoom, center, mouse])
 	settings.reset_defaults()
 	var pause = player.get_node("Camera2D/PauseMenu")
@@ -93,7 +113,18 @@ func run() -> void:
 	pause.toggle_pause()
 	await shot("debug")
 	check(not gun.reload_sprite.visible, "No stuck spinner during pause")
+	check(not gun.owns_cursor and not gun.reload_crosshair.visible, "Pause returns cursor ownership")
 	pause.toggle_pause()
+	gun._update_reload_cursor(0.02, Vector2(400,200))
+	gun.restore_ammo(1)
+	check(not gun.owns_cursor and not gun.reload_crosshair.visible, "Ammo restoration returns cursor")
+	gun.current_ammo = 0
+	gun.reload()
+	gun._update_reload_cursor(0.02, Vector2(400,200))
+	player.weapon_holder.update_weapon(gun.stats)
+	await process_frame
+	await process_frame
+	check(not is_instance_valid(gun) and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Swapping mid-reload releases cursor")
 	await create_timer(0.55).timeout
 	check(not maze.has_node("Evaded"), "Evasion text freed")
 	var directions := {}

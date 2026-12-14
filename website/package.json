@@ -1,0 +1,22 @@
+{
+  "name": "perry-parry",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "build:pages": "node pages.mjs",
+    "deploy:pages": "node pages.mjs --publish",
+    "preview": "vite preview",
+    "check": "svelte-kit sync && svelte-check"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-static": "^3.0.9",
+    "@sveltejs/kit": "^2.70.3",
+    "@sveltejs/vite-plugin-svelte": "^7.3.0",
+    "lucide-svelte": "^1.0.1",
+    "svelte": "^5.45.0",
+    "svelte-check": "^4.7.6",
+    "vite": "^8.0.0"
+  }
+}

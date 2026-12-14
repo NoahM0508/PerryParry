@@ -11,6 +11,7 @@ var is_player_near: bool = false
 var player_ref: Node = null
 
 func _ready() -> void:
+	set_process(false)
 	add_to_group("FloorWeapons")
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
@@ -43,12 +44,14 @@ func setup_visuals() -> void:
 
 func _on_body_entered(body: Node) -> void:
 	if body.is_in_group("Player"):
+		set_process(true)
 		is_player_near = true
 		rarity_label.show()
 		player_ref = body
 
 func _on_body_exited(body: Node) -> void:
 	if body == player_ref:
+		set_process(false)
 		is_player_near = false
 		rarity_label.hide()
 		player_ref = null

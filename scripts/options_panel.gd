@@ -54,6 +54,18 @@ func _button(parent: Node, caption: String, action: Callable, primary := false) 
 	parent.add_child(b)
 	return b
 
+func _binding_label(action: String) -> String:
+	var names := PackedStringArray()
+	for event in InputMap.action_get_events(action):
+		if event is InputEventJoypadMotion:
+			names.append("LS")
+		elif event is InputEventJoypadButton:
+			var buttons := ["A","B","X","Y","Back","Guide","Start","LS click","RS click","LB","RB","D-up","D-down","D-left","D-right"]
+			names.append(buttons[event.button_index] if event.button_index < buttons.size() else "Pad %d" % event.button_index)
+		elif names.is_empty():
+			names.append(event.as_text().replace(" - Physical","").replace(" (Physical)","").replace("Left Mouse Button","LMB"))
+	return " / ".join(names) if not names.is_empty() else "Unbound"
+
 func _build() -> void:
 	_clear()
 	var title := _label(content, "SETTINGS", Color("ffda86"))
@@ -63,10 +75,10 @@ func _build() -> void:
 	columns.add_theme_constant_override("separation", 42)
 	content.add_child(columns)
 	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 8)
+	left.add_theme_constant_override("separation", 4)
 	columns.add_child(left)
-	_label(left, "AUDIO & CAMERA", Color("91ecd3"))
-	for key in ["Master","Music","SFX","Zoom","GUI","Shake"]:
+	_label(left, "AUDIO & WORLD", Color("91ecd3"))
+	for key in ["Master","Music","SFX","Zoom","GUI","Shake","Lighting"]:
 		var row := _row(left, {"Zoom":"Camera zoom","GUI":"HUD scale","Shake":"Screen shake"}.get(key, key))
 		var slider := HSlider.new()
 		Style.slider(slider)
@@ -82,10 +94,12 @@ func _build() -> void:
 			SettingsManager.values[key] = int(value)
 			readout.text = "%d%%" % value
 			SettingsManager.apply_live())
+	_choices(left, "Effects", ["Steady light", "Dynamic light"])
 	_label(left, "DISPLAY", Color("91ecd3"))
-	_choices(left, "Mode", ["Windowed", "Borderless", "Exclusive fullscreen"])
-	_choices(left, "Size", SettingsManager.SIZES.map(func(s): return "%d x %d" % [s.x,s.y]))
-	_choices(left, "VSync", ["Off","On"])
+	if not OS.has_feature("web"):
+		_choices(left, "Mode", ["Windowed", "Borderless", "Exclusive fullscreen"])
+		_choices(left, "Size", SettingsManager.SIZES.map(func(s): return "%d x %d" % [s.x,s.y]))
+		_choices(left, "VSync", ["Off","On"])
 	_choices(left, "FPS", ["Unlimited","60","90","120","144","165","240"])
 	var right := VBoxContainer.new()
 	columns.add_child(right)
@@ -99,8 +113,7 @@ func _build() -> void:
 		var item := VBoxContainer.new()
 		grid.add_child(item)
 		_label(item, SettingsManager.ACTIONS[action])
-		var events := InputMap.action_get_events(action)
-		var key_name := events[0].as_text().replace(" - Physical", "").replace(" (Physical)", "") if not events.is_empty() else "Unbound"
+		var key_name := _binding_label(action)
 		var b := _button(item, key_name, _listen.bind(action))
 		b.clip_text = true
 		b.tooltip_text = key_name
@@ -129,7 +142,10 @@ func _choices(parent: Node, key: String, items: Array) -> void:
 	menu.select(SettingsManager.values[key])
 	menu.custom_minimum_size = Vector2(224,30)
 	row.add_child(menu)
-	menu.item_selected.connect(func(index): SettingsManager.values[key] = index)
+	menu.item_selected.connect(func(index):
+		SettingsManager.values[key] = index
+		if key == "Effects":
+			SettingsManager.lighting_changed.emit())
 
 func _listen(action: String) -> void:
 	waiting = action

@@ -1,15 +1,37 @@
 extends Node
 
+signal bindings_changed
+signal lighting_changed
+
 const PATH := "user://settings.cfg"
 const SIZES := [Vector2i(960,540), Vector2i(1152,648), Vector2i(1280,720), Vector2i(1600,900), Vector2i(1920,1080), Vector2i(2560,1440)]
 const MODES := [Window.MODE_WINDOWED, Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 const FPS := [0, 60, 90, 120, 144, 165, 240]
 const ACTIONS := {"Left":"Left", "Right":"Right", "Up":"Up", "Down":"Down", "Space":"Parry", "L_Shift":"Dash", "Left Click":"Shoot", "Reload":"Reload", "Swap_Weapon":"Swap", "Q":"Drop", "E":"Pick up", "map":"Map", "pause":"Pause", "ui_accept":"Confirm"}
-const DEFAULTS := {"Master":100, "Music":100, "SFX":100, "Zoom":100, "GUI":120, "Shake":60, "Mode":0, "Size":1, "VSync":1, "FPS":0}
+const DEFAULTS := {"Master":100, "Music":100, "SFX":100, "Zoom":100, "GUI":120, "Shake":60, "Mode":0, "Size":1, "VSync":1, "FPS":0, "Lighting":85, "Effects":1}
 var values := DEFAULTS.duplicate()
 var defaults := {}
 var bindings := {}
+var pad_bindings := {}
 var config := ConfigFile.new()
+
+const PAD_BUTTONS := {
+	"Space":JOY_BUTTON_LEFT_SHOULDER, "Left Click":JOY_BUTTON_RIGHT_SHOULDER,
+	"L_Shift":JOY_BUTTON_B, "Reload":JOY_BUTTON_X, "Swap_Weapon":JOY_BUTTON_Y,
+	"Q":JOY_BUTTON_DPAD_DOWN, "E":JOY_BUTTON_DPAD_UP, "map":JOY_BUTTON_BACK,
+	"pause":JOY_BUTTON_START,
+}
+
+func _add_pad_defaults() -> void:
+	for action in PAD_BUTTONS:
+		var event := InputEventJoypadButton.new()
+		event.button_index = PAD_BUTTONS[action]
+		InputMap.action_add_event(action, event)
+	for action in ["Left", "Right", "Up", "Down"]:
+		var motion := InputEventJoypadMotion.new()
+		motion.axis = JOY_AXIS_LEFT_X if action in ["Left", "Right"] else JOY_AXIS_LEFT_Y
+		motion.axis_value = -1.0 if action in ["Left", "Up"] else 1.0
+		InputMap.action_add_event(action, motion)
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
@@ -26,6 +48,7 @@ func _ready() -> void:
 	accept.button_index = JOY_BUTTON_A
 	if not InputMap.action_has_event("ui_accept", accept):
 		InputMap.action_add_event("ui_accept", accept)
+	_add_pad_defaults()
 	for action in ACTIONS:
 		defaults[action] = InputMap.action_get_events(action)
 	load_preferences()
@@ -57,6 +80,13 @@ func load_preferences(path := PATH) -> void:
 				if event:
 					# Restore the complete saved mapping, including swapped keys.
 					_set_binding(key, event, data)
+		# Older profiles kept both device types in the bindings section.
+		for key in ACTIONS:
+			var button = config.get_value("pad", key, -1)
+			if typeof(button) == TYPE_INT and button >= 0 and button < JOY_BUTTON_MAX:
+				var pad := InputEventJoypadButton.new()
+				pad.button_index = button
+				_set_binding(key, pad, ["pad", button + 1])
 		if path == PATH:
 			apply_display()
 	apply_live()
@@ -66,7 +96,7 @@ func bounded(key: String, value: int) -> int:
 		"Mode": return clampi(value, 0, MODES.size()-1)
 		"Size": return clampi(value, 0, SIZES.size()-1)
 		"FPS": return clampi(value, 0, FPS.size()-1)
-		"VSync": return clampi(value, 0, 1)
+		"VSync", "Effects": return clampi(value, 0, 1)
 		"Zoom": return clampi(value, 65, 150)
 		"GUI": return clampi(value, 75, 130)
 		"Shake": return clampi(value, 0, 150)
@@ -105,9 +135,10 @@ func apply_live() -> void:
 		_zoom(camera)
 	for hud in get_tree().get_nodes_in_group("HUD"):
 		_scale_hud(hud)
+	lighting_changed.emit()
 
 func apply_display() -> void:
-	if DisplayServer.get_name() == "headless" or get_window().is_embedded():
+	if OS.has_feature("web") or DisplayServer.get_name() == "headless" or get_window().is_embedded():
 		return
 	var window := get_window()
 	window.mode = MODES[values.Mode]
@@ -134,17 +165,37 @@ func bind(action: String, event: InputEvent) -> String:
 	return ""
 
 func _set_binding(action: String, event: InputEvent, data: Array) -> void:
+	var pad := event is InputEventJoypadButton
+	if pad:
+		pad_bindings[action] = event.button_index
+		event.device = -1
+		# A legacy pad override takes priority over a new default.
+		for key in PAD_BUTTONS:
+			if key != action and PAD_BUTTONS[key] == event.button_index and InputMap.action_has_event(key,event):
+				InputMap.action_erase_event(key,event)
+	else:
+		bindings[action] = data
+	var existing := InputMap.action_get_events(action)
 	InputMap.action_erase_events(action)
-	InputMap.action_add_event(action, event)
-	bindings[action] = data
+	if not pad:
+		InputMap.action_add_event(action, event)
+	for other in existing:
+		var is_pad := other is InputEventJoypadButton or other is InputEventJoypadMotion
+		if is_pad != pad:
+			InputMap.action_add_event(action, other)
+	if pad:
+		InputMap.action_add_event(action, event)
+	bindings_changed.emit()
 
 func reset_defaults() -> void:
 	values = DEFAULTS.duplicate()
 	bindings.clear()
+	pad_bindings.clear()
 	for action in ACTIONS:
 		InputMap.action_erase_events(action)
 		for event in defaults[action]:
 			InputMap.action_add_event(action, event)
+	bindings_changed.emit()
 	apply_live()
 
 func save(path := PATH) -> void:
@@ -152,5 +203,6 @@ func save(path := PATH) -> void:
 		config.set_value("options", key, values[key])
 	for key in ACTIONS:
 		config.set_value("bindings", key, bindings.get(key, []))
+		config.set_value("pad", key, pad_bindings.get(key, -1))
 	if config.save(path) != OK:
 		push_warning("Could not save settings")

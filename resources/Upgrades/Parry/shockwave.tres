@@ -7,10 +7,13 @@
 script = ExtResource("1_v4flj")
 id = "shockwave"
 title = "Shockwave Blast"
-description = "Parrying damages and pushes nearby enemies, stunning them for 1.5 seconds."
+description = "Parry to damage and push nearby enemies, stunning them for 1.5 seconds."
 type = 1
 icon = ExtResource("1_aqdsw")
+max_level = 1
 repeatable = false
+increase_amount = 12
+rarity_step = 3
+bonus_suffix = " wave damage"
 stat_name = "shockwave"
-increase_amount = 2.0
 metadata/_custom_type_script = "uid://ddvlfj2nro4gv"

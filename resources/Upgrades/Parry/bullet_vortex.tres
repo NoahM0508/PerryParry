@@ -7,10 +7,12 @@
 script = ExtResource("1")
 id = "bullet_vortex"
 title = "Bullet Vortex"
-description = "While parrying, pulls enemy projectiles within 120 pixels toward the guard cone. Walls still block the pull."
+description = "Pull nearby enemy projectiles toward the active guard. Walls block the pull."
 type = 1
 icon = ExtResource("2")
 max_level = 1
 repeatable = false
-scales_with_rarity = false
+increase_amount = 120
+rarity_step = 12
+bonus_suffix = " px pull range"
 stat_name = "bullet_vortex"

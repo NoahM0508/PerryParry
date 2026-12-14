@@ -1,6 +1,7 @@
 extends Control
 
 const Style := preload("res://PerryParry/scripts/upgrade_skin.gd")
+const COIN := preload("res://PerryParry/assets/UI/TinyPixelUI_Free/PNG/1x/icons/coin.png")
 const STAR := preload("res://PerryParry/assets/UI/TinyPixelUI_Free/PNG/1x/icons/star.png")
 const CHECK := preload("res://PerryParry/assets/UI/TinyPixelUI_Free/PNG/1x/icons/check.png")
 const SKULL := preload("res://PerryParry/assets/tiles/Dungeon/free D.png")
@@ -44,6 +45,27 @@ func _draw() -> void:
 			var pos := Vector2(clampf(here.x - 28,10,size.x - 66),here.y - 14)
 			draw_string_outline(Style.FONT, pos, title, HORIZONTAL_ALIGNMENT_CENTER,56,16,4,Color("161022"))
 			draw_string(Style.FONT, pos, title, HORIZONTAL_ALIGNMENT_CENTER, 56, 16, tint)
+	for cell: Vector2i in run.get("places", {}):
+		var kind: String = run.places[cell]
+		var here := (origin + Vector2(cell)*unit).floor()
+		var done: bool = run.elite_dead.has(cell) or run.blessings.has(kind) or (kind == "merchant" and run.sold.size() == 3)
+		var tint: Color = {"merchant":Color("ffdb70"), "ember":Color("ff985b"), "stone":Color("81e9fc")}.get(kind, Color("ff7192"))
+		if done:
+			tint = Color("ada6bf")
+		if mini:
+			draw_rect(Rect2(here-Vector2(3,3),Vector2(6,6)), tint)
+			continue
+		var box := Rect2(here - Vector2(9,9),Vector2(18,18))
+		draw_rect(box, Color("1c162e"))
+		if done:
+			draw_texture_rect(CHECK,box,false,tint)
+		elif kind in ["warden","tempest"]:
+			draw_texture_rect_region(SKULL,box.grow(6),Rect2(288,224,32,32),tint)
+		else:
+			draw_texture_rect(COIN if kind == "merchant" else STAR,box,false,tint)
+		var pos := Vector2(clampf(here.x - 36,5,size.x - 77),here.y - 13)
+		draw_string_outline(Style.FONT,pos,kind.capitalize(),HORIZONTAL_ALIGNMENT_CENTER,72,14,4,Color("161022"))
+		draw_string(Style.FONT,pos,kind.capitalize(),HORIZONTAL_ALIGNMENT_CENTER,72,14,tint)
 	var cursor := (origin + Vector2(run.location)*unit).floor()
 	draw_rect(Rect2(cursor-Vector2(5,5), Vector2(10,10)), Color("121120"))
 	draw_rect(Rect2(cursor-Vector2(3,3), Vector2(6,6)), Color("6ef8ff"))

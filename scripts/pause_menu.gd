@@ -79,9 +79,16 @@ func _refresh_run() -> void:
 		return
 	map_view.visible = UpgradeManager.dungeon.has("explored")
 	loadout_scroll.scroll_vertical = 0
-	actions.get_parent().get_node("RunStatus").text = "%s     /     Level %d     /     Parry %d     /     %d of 2 seals" % [
-		UpgradeManager.BUILDS[UpgradeManager.build_index], player.player_level, player.parry_level, UpgradeManager.cleared_arena_rooms_count]
+	actions.get_parent().get_node("RunStatus").text = "%s   /   Depth %d/3   /   Level %d   /   Parry %d   /   %d/2 seals" % [
+		UpgradeManager.BUILDS[UpgradeManager.build_index], UpgradeManager.depth, player.player_level, player.parry_level, UpgradeManager.cleared_arena_rooms_count]
 	map_view.queue_redraw()
+	actions.get_parent().get_node("RunStatus").text += "     /     %d coins" % UpgradeManager.coins
+	var ember := UpgradeManager.pact_count("ember")
+	var stone := UpgradeManager.pact_count("stone")
+	if ember:
+		_label(loadout, "Ember x%d   /   +20%% damage each" % ember, Color("ffab77"))
+	if stone:
+		_label(loadout, "Stone x%d   /   +4 armor, -10%% speed each" % stone, Color("8de6da"))
 	if player.god_mode:
 		actions.get_parent().get_node("RunStatus").text += "     /     GOD MODE"
 	var inv = player.weapon_inventory
@@ -150,5 +157,7 @@ func _on_quit_to_menu_button_pressed() -> void:
 	var players = get_tree().get_nodes_in_group("Player")
 	var player_node: Node = players[0] if players.size() > 0 else null
 	if UpgradeManager != null:
+		if player_node:
+			UpgradeManager.records.finish(UpgradeManager, player_node, false)
 		UpgradeManager.reset_run_state(player_node)
 	get_tree().change_scene_to_file("res://PerryParry/scenes/main_menu.tscn")

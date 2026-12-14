@@ -83,7 +83,7 @@ func _run() -> void:
 	check(storm[1].is_queued_for_deletion() and not storm[0].is_queued_for_deletion(), "chain clears hostile rocks only")
 	boss.die()
 	boss.die()
-	check(player.hud.boss_defeated, "victory")
+	check(not player.hud.is_overtime and not get_first_node_in_group("Boss"), "isolated boss death cannot award a clear")
 	world.queue_free()
 	await process_frame
 	print("Boss finished: %d failure(s), %d checks" % [failures, checks])

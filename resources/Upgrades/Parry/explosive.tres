@@ -7,10 +7,13 @@
 script = ExtResource("1_ll4cf")
 id = "explosive_ret"
 title = "Explosive Retaliation"
-description = "Triggers a fiery explosion on the parried enemy, damaging tight clusters of foes."
+description = "Parry to detonate a blast around the attacker."
 type = 1
 icon = ExtResource("1_4gdqw")
+max_level = 1
 repeatable = false
+increase_amount = 30
+rarity_step = 6
+bonus_suffix = " blast damage"
 stat_name = "explosive"
-increase_amount = 2.0
 metadata/_custom_type_script = "uid://ddvlfj2nro4gv"

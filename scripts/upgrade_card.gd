@@ -50,7 +50,9 @@ func setup(card: UpgradeCardData) -> void:
 		card.next_level
 	]
 	bonus_label.text = "+" + String.num(snappedf(card.bonus_amount, 0.01))
-	if not card.upgrade.repeatable:
+	if not card.upgrade.bonus_suffix.is_empty():
+		bonus_label.text = String.num(card.bonus_amount, 2).trim_suffix(".0") + card.upgrade.bonus_suffix
+	elif not card.upgrade.repeatable:
 		bonus_label.text = "Unlock"
 	elif card.upgrade.id == "fire_rate":
 		bonus_label.text = "+%d%%" % roundi(100 * card.bonus_amount)

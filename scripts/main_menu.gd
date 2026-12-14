@@ -2,23 +2,27 @@ extends Control
 
 @onready var options_panel := preload("res://PerryParry/scripts/options_panel.gd").new()
 @onready var build_panel := preload("res://PerryParry/scripts/build_panel.gd").new()
+@onready var records_panel := preload("res://PerryParry/scripts/records_panel.gd").new()
 
 func _ready() -> void:
+	$VBoxContainer/QuitButton.visible = not OS.has_feature("web")
 	add_child(options_panel)
 	UpgradeManager.load_build()
 	add_child(build_panel)
+	add_child(records_panel)
+	var records := Button.new()
+	records.name = "Records"
+	records.text = "Records"
+	$VBoxContainer.add_child(records)
+	$VBoxContainer.move_child(records, 2)
+	records.pressed.connect(records_panel.open)
 	$VBoxContainer/Build.pressed.connect(build_panel.open)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var idle := preload("res://PerryParry/assets/Perry/Perry_Idle.png")
-	var frame := AtlasTexture.new()
-	frame.atlas = idle
-	frame.region = Rect2(0, 0, 128, idle.get_height())
-	$TextureRect2.texture = frame
 	_update_class()
 	build_panel.visibility_changed.connect(_update_class)
 	var blink := create_tween().set_loops()
 	for i in range(4):
-		blink.tween_callback(func(): frame.region = Rect2(i*128, 0, 128, idle.get_height()))
+		blink.tween_callback(_idle_frame.bind(i))
 		blink.tween_interval(0.18)
 	for button in $VBoxContainer.get_children():
 		if button is Button:
@@ -35,9 +39,13 @@ func _ready() -> void:
 		best_lbl.position = Vector2(20, 20)
 		add_child(best_lbl)
 
+func _idle_frame(frame: int) -> void:
+	$TextureRect2.texture = preload("res://PerryParry/scripts/descent_frames.gd").hero(UpgradeManager.build_index).get_frame_texture("Idle",frame)
+
 func _update_class() -> void:
 	var index := UpgradeManager.build_index
-	$TextureRect2.self_modulate = UpgradeManager.BUILD_TINTS[index]
+	_idle_frame(0)
+	$TextureRect2.self_modulate = UpgradeManager.player_tint()
 	$VBoxContainer/StartButton.text = "Play as " + UpgradeManager.BUILDS[index]
 
 # Connected from StartButton

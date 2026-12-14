@@ -2,6 +2,10 @@ extends CharacterBody2D
 
 signal defeated
 
+var overtime_spawn := false
+var elite := ""
+var enraged := false
+
 const AttackWarning := preload("res://PerryParry/scripts/attack_warning.gd")
 
 enum State { IDLE, CHASE, ATTACK, COVER, HEAL, DEAD }
@@ -19,6 +23,7 @@ enum State { IDLE, CHASE, ATTACK, COVER, HEAL, DEAD }
 @export var warning_offset := Vector2(2, -21)
 @export var attack_cooldown: float = 1.0 
 @export var heal_amount: int = 5
+@export_range(1.0, 3.0, 0.05) var retreat_fire_rate := 1.5
 @export var heal_interval: float = 0.5
 @export var minimum_range: float = 110.0
 @export var strafe_speed_multiplier: float = 0.8
@@ -155,20 +160,43 @@ func _enter_tree() -> void:
 	var equipped = get_node_or_null("Weapon")
 	if equipped:
 		Roles.configure(self, role)
-		drop_stats = Loadouts.pick(ai_level)
+		if role in [Roles.Kind.IMP, Roles.Kind.BRUTE]:
+			equipped.scale = Vector2.ONE * (0.6 if role == Roles.Kind.IMP else 0.72)
+			equipped.position.y = 5
+		if UpgradeManager.depth > 1:
+			max_health = roundi(max_health * (1.0 + 0.12 * (UpgradeManager.depth - 1)))
+		if not elite.is_empty():
+			max_health = roundi(max_health * 2.0)
+			drop_chance = 1.0
+			warning_offset.y -= 6
+		drop_stats = Loadouts.pick(ai_level if elite.is_empty() else maxi(9, ai_level))
 		equipped.stats = drop_stats
 		# The sentry volley belongs to the enemy, never to the dropped item.
-		if role == Roles.Kind.SENTRY and drop_stats:
+		if Roles.heavy(role) and drop_stats:
 			equipped.stats = drop_stats.duplicate()
 			equipped.stats.fire_pattern = WeaponStats.FirePattern.SHOTGUN
-			equipped.stats.number_of_projectiles = 3
-			equipped.stats.spread_angle = 22.0
+			equipped.stats.number_of_projectiles = 5 if elite == "warden" else 3
+			equipped.stats.spread_angle = 42.0 if elite == "warden" else 22.0
 			equipped.stats.damage *= 0.58
 		equipped.wielder = self
 
 func _ready() -> void:
 	if animated_sprite:
 		preload("res://PerryParry/scripts/pixel_fx.gd").shadow(self, Vector2(2,8), 11)
+		if not elite.is_empty():
+			animated_sprite.scale *= 1.2
+			animated_sprite.self_modulate = Color("ffbb70") if elite == "warden" else Color("ee91ff")
+			var tag := Label.new()
+			tag.name = "EliteName"
+			tag.text = elite.to_upper()
+			tag.position = Vector2(-48, 19)
+			tag.size.x = 96
+			tag.z_index = 54
+			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tag.add_theme_font_size_override("font_size", 10)
+			tag.add_theme_constant_override("outline_size", 3)
+			tag.modulate = animated_sprite.self_modulate
+			add_child(tag)
 		var style = preload("res://PerryParry/scripts/upgrade_skin.gd")
 		health_bar.add_theme_stylebox_override("background", style.box(style.TRACK, Color.WHITE))
 		health_bar.add_theme_stylebox_override("fill", style.box(style.RED, Color.WHITE))
@@ -289,7 +317,7 @@ func process_attack(delta: float) -> void:
 		return
 
 	velocity = Vector2.ZERO
-	if role == Roles.Kind.SKIRMISHER or (ai_level >= 3 and role != Roles.Kind.SENTRY):
+	if role in [Roles.Kind.SKIRMISHER, Roles.Kind.IMP] or (ai_level >= 3 and not Roles.heavy(role)):
 		strafe_around_player()
 	if ai_level >= 4 and distance_to_player() < minimum_range:
 		var back_away = player_ref.global_position.direction_to(global_position)
@@ -304,20 +332,22 @@ func process_attack(delta: float) -> void:
 	if weapon != null:
 		prepare_shot(delta)
 
-func process_cover(_delta: float) -> void:
+func process_cover(delta: float) -> void:
 	if !player_exists():
 		change_state(State.IDLE)
 		return
 
 	var direction = get_cover_direction()
 	velocity = direction * move_speed
-	if nav_agent == null:
-		if not can_see_player() or distance_to_player() > attack_range * 1.5:
+	if not can_see_player():
+		cancel_warning()
+		if not has_cover_position or global_position.distance_to(cover_position) <= 12.0:
+			velocity = Vector2.ZERO
 			change_state(State.HEAL)
-		return
-
-	if has_cover_position and global_position.distance_to(cover_position) <= 12.0 and is_hidden_from_player(global_position):
-		change_state(State.HEAL)
+	elif weapon and distance_to_player() <= attack_range:
+		prepare_shot(delta)
+	else:
+		cancel_warning()
 
 func process_heal(_delta: float) -> void:
 	velocity = Vector2.ZERO
@@ -345,16 +375,11 @@ func change_state(new_state: State) -> void:
 	if new_state == State.COVER:
 		has_cover_position = false
 		cover_refresh_timer = 0.0
+		if not can_attack and attack_cooldown_remaining > 0.0:
+			attack_cooldown_remaining /= retreat_fire_rate
 
-	match current_state:
-		State.IDLE: print("State -> IDLE")
-		State.CHASE: print("State -> CHASE")
-		State.ATTACK: print("State -> ATTACK")
-		State.COVER: print("State -> COVER")
-		State.HEAL: 
-			print("State -> HEAL")
-			state_timer.start()
-		State.DEAD: print("State -> DEAD")
+	if current_state == State.HEAL:
+		state_timer.start()
 
 func apply_ai_scaling() -> void:
 	ai_level = clampi(ai_level, 1, UpgradeManager.MAX_TIER)
@@ -416,9 +441,13 @@ func get_cover_direction() -> Vector2:
 		choose_reachable_cover()
 	if has_cover_position:
 		return navigate_toward(cover_position)
-	# With no safe destination, remain in combat instead of running into a wall.
-	if can_see_player():
-		fire_weapon()
+	# No shelter: backpedal or sidestep without pushing into a wall.
+	var away := player_ref.global_position.direction_to(global_position)
+	if distance_to_player() < attack_range * 0.85:
+		for angle in [0.0, PI / 4.0, -PI / 4.0, PI / 2.0, -PI / 2.0]:
+			var step := away.rotated(angle * strafe_direction)
+			if not test_move(global_transform, step * 20.0):
+				return step
 	return Vector2.ZERO
 
 func navigation_is_ready() -> bool:
@@ -542,7 +571,7 @@ func has_clear_firing_line() -> bool:
 	var direction := get_aim_direction()
 	var origin: Vector2 = weapon.global_position
 	if weapon.muzzle:
-		origin += (weapon.muzzle.position * weapon.global_scale).rotated(direction.angle())
+		origin += (weapon.muzzle_offset(direction) * weapon.global_scale).rotated(direction.angle())
 	if not shot_segment_is_clear(global_position, origin):
 		return false
 	var count := 1
@@ -643,7 +672,7 @@ func find_incoming_projectile() -> Area2D:
 	if scene_root == null:
 		return null
 
-	for projectile in scene_root.find_children("*", "Area2D", true, false):
+	for projectile in get_tree().get_nodes_in_group("Projectiles"):
 		if projectile == null:
 			continue
 		if projectile.get("shooter") != player_ref:
@@ -685,19 +714,14 @@ func fire_weapon() -> void:
 	
 	var direction = get_aim_direction()
 	
-	weapon.rotation = direction.angle()
-	
-	if weapon.sprite:
-		weapon.sprite.flip_v = (direction.x < 0)
-	
 	if weapon.has_method("fire_weapon"):
 		weapon.fire_weapon(direction, self)
-		if role == Roles.Kind.SKIRMISHER:
+		if role in [Roles.Kind.SKIRMISHER, Roles.Kind.IMP]:
 			strafe_direction *= -1
 	if ai_level >= 6 and burst_shots_remaining > 0:
 		burst_shots_remaining -= 1
 	
-	attack_cooldown_remaining = attack_cooldown
+	attack_cooldown_remaining = attack_cooldown / retreat_fire_rate if current_state == State.COVER else attack_cooldown
 
 func get_aim_direction() -> Vector2:
 	if ai_level < 8 or player_ref == null:
@@ -738,7 +762,16 @@ func take_damage(amount: int, source: Node = null) -> void:
 	if amount <= 0:
 		return
 	_damage_source = source
-	current_health -= roundi(amount * (1.3 if vulnerable_timer > 0.0 else 1.0))
+	var damage := roundi(amount * (1.3 if vulnerable_timer > 0.0 else 1.0))
+	if is_instance_valid(source) and source.is_in_group("Player"):
+		UpgradeManager.records.add_damage(mini(current_health, damage))
+	current_health -= damage
+	if elite == "tempest" and not enraged and current_health > 0 and current_health <= max_health * 0.5:
+		enraged = true
+		move_speed *= 1.25
+		attack_cooldown *= 0.75
+		$EliteName.text = "TEMPEST  +"
+		$EliteName.modulate = Color("ff886b")
 	if freeze_timer <= 0.0:
 		play_hurt_animation()
 	play_sfx(hit_sound, randf_range(1.15, 1.35))
@@ -787,11 +820,16 @@ func die():
 		if frames and frames.has_method("has_animation") and frames.has_animation("Death"):
 			frames.set_animation_loop("Death", false)
 			animated_sprite.call("play", "Death")
-		await get_tree().create_timer(0.45).timeout
+		var delay := 0.45
+		if self is BossEnemy and frames and frames.has_animation("Death"):
+			delay = maxf(delay,frames.get_frame_count("Death") / frames.get_animation_speed("Death"))
+		await get_tree().create_timer(delay, false).timeout
 
 	if xp_shard_scene:
 		var shard = xp_shard_scene.instantiate()
 		shard.global_position = global_position
+		if overtime_spawn:
+			shard.add_to_group("OvertimeXP")
 		var scale_mult: int = 1 if ai_level <= 1 else (ai_level - 1) * 4
 		if "xp_amount" in shard:
 			shard.xp_amount = int(shard.xp_amount * scale_mult)
@@ -800,21 +838,19 @@ func die():
 	if floor_weapon_scene and weapon != null:
 		if randf() <= drop_chance:
 			var drop = floor_weapon_scene.instantiate()
-			print("Weapon Dropped!")
 			drop.global_position = global_position
 			if "stats" in weapon:
-				drop.stats = drop_stats if role == Roles.Kind.SENTRY else weapon.stats
+				drop.stats = drop_stats if Roles.heavy(role) else weapon.stats
 			get_tree().current_scene.call_deferred("add_child", drop)
 
 	call_deferred("queue_free")
 
 func _on_state_timer_timeout() -> void:
-	if current_state != State.HEAL or stun_timer > 0.0:
+	if current_state != State.HEAL or stun_timer > 0.0 or not is_hidden_from_player(global_position):
 		return
 
 	current_health = clamp(current_health + heal_amount, 0, max_health)
 	if health_bar: health_bar.value = current_health
-	print("Healing: ", current_health)
 
 	if current_health >= max_health:
 		change_state(State.CHASE)
@@ -830,6 +866,17 @@ func update_animation() -> void:
 	if current_state == State.DEAD:
 		if animated_sprite.get("animation") != "Death":
 			animated_sprite.call("play", "Death")
+		return
+
+	if role in [Roles.Kind.IMP, Roles.Kind.BRUTE]:
+		if player_exists():
+			animated_sprite.flip_h = player_ref.global_position.x < global_position.x
+		if animated_sprite.animation == &"Hurt" and animated_sprite.is_playing():
+			return
+		if attack_warning.visible:
+			animated_sprite.play("Attack")
+			return
+		animated_sprite.play("Walk" if velocity.length() > 5 else "Idle")
 		return
 
 	# Flip based on movement

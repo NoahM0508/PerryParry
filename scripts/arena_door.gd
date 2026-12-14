@@ -28,12 +28,18 @@ func _ready() -> void:
 	update_door_visuals()
 
 var transitioning := false
+var descent_gate := false
 
 func update_door_visuals() -> void:
 	if not label:
 		return
 	var seals := UpgradeManager.cleared_arena_rooms_count
-	if is_boss_door:
+	if descent_gate:
+		label.position = Vector2(-84,0)
+		label.size.x = 168
+		label.text = ("DESCEND   /   " + UpgradeManager.DEPTH_NAMES[UpgradeManager.depth]) if is_unlocked else "LOCKED"
+		label.modulate = Color("ffcb70") if is_unlocked else Color("ff9887")
+	elif is_boss_door:
 		is_unlocked = seals >= 2
 		label.text = "BOSS  |  OPEN" if is_unlocked else "BOSS  |  %d/2 SEALS" % seals
 		if sprite:
@@ -50,6 +56,32 @@ func update_door_visuals() -> void:
 func unlock() -> void:
 	is_unlocked = true
 	update_door_visuals()
+	if descent_gate:
+		queue_redraw()
+		set_process(true)
+
+func _process(_delta: float) -> void:
+	if not descent_gate or not is_unlocked:
+		set_process(false)
+		return
+	queue_redraw()
+
+func _draw() -> void:
+	if not descent_gate or not is_unlocked:
+		return
+	var screen := get_global_transform_with_canvas()
+	var center := get_viewport_rect().get_center()
+	var target := screen.origin
+	var limit := get_viewport_rect().size * Vector2(0.39,0.25)
+	var delta := target - center
+	var ratio := maxf(absf(delta.x)/limit.x,absf(delta.y)/limit.y)
+	var tip := screen.affine_inverse() * (center + delta/maxf(1.0,ratio))
+	var direction := (tip.direction_to(Vector2.ZERO) if ratio > 1.0 else Vector2.DOWN)
+	if ratio <= 1.0:
+		tip.y -= 8
+	var back := tip - direction*12
+	var side := direction.orthogonal()*7
+	draw_colored_polygon(PackedVector2Array([tip,back+side,back-side]),Color("ffe170"))
 
 func _on_body_entered(body: Node) -> void:
 	if transitioning or not body.is_in_group("Player"):
@@ -58,7 +90,7 @@ func _on_body_entered(body: Node) -> void:
 	if is_exit_door:
 		if not is_unlocked:
 			return
-		if not manager.dungeon.is_empty():
+		if descent_gate or not manager.dungeon.is_empty():
 			target_scene_path = "res://PerryParry/scenes/generated_dungeon.tscn"
 	elif is_boss_door:
 		if manager.cleared_arena_rooms_count < 2:
@@ -78,7 +110,8 @@ func change_to_target_scene() -> void:
 		return
 	door_entered.emit(self)
 	var manager = UpgradeManager
-	manager.save_current_scene_state(get_tree().current_scene)
+	if not descent_gate:
+		manager.save_current_scene_state(get_tree().current_scene)
 	manager.save_player_state(player)
 	manager.is_returning_to_maze = is_exit_door
 	manager.target_door_id = 0 if is_exit_door else door_id
@@ -90,3 +123,5 @@ func change_to_target_scene() -> void:
 	if err != OK:
 		transitioning = false
 		push_error("Could not enter " + target_scene_path)
+	elif descent_gate:
+		manager.descend()

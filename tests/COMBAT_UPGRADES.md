@@ -11,20 +11,34 @@ Implemented against the latest game-design blueprint: 10 new resources, plus Foc
 | Chronoshift | Parry / unlock | Successful deflections slow enemies and hostile projectiles within 240px by 50% for 0.5s. Refreshes rather than stacking multiplicatively. Slows movement, attack cooldowns and boss throws; no global time-scale changes. Animation/audio and ordinary heal/reload timers are not globally slowed. |
 | Ricochet | Player / 2 | Adds one wall bounce per point to fired and reflected projectiles. Uses collision normals; total traveled distance still limits range. |
 | Shrapnel Rounds | Player / 6 | First impact emits two shards dealing 15% of that projectile's damage. Each point beyond the first adds 5 percentage points, capped at 100%; 4 points add a third shard. Shards cannot split, pierce or ricochet again and do not re-hit the original target. |
-| Dash Strike | Player / unlock | Dashes pass through enemies but still collide with walls. Hits each enemy at most once per dash for 15 base damage and 32px collision-aware knockback, then applies +30% incoming damage for 3s. |
+| Dash Strike | Player / unlock | Dashes travel 25% farther in the same time and grant 0.10s more invulnerability. They pass through enemies but still collide with walls. Hits each enemy at most once per dash for 15 base damage and 32px collision-aware knockback, then applies +30% incoming damage for 3s. |
 | Heavy Caliber | Player / 20 | Adds one additional enemy pierce per point to shots and reflections. Walls do not count as pierceable enemies. |
 | Berserker | Player / unlock | Strictly below 40% HP: +35% move speed, +25% fire rate and +50% reload speed. Uses current health; healing removes the bonus. Reload duration is sampled when reloading starts. |
 | Overclocked Chamber | Player / unlock | Last round adds 1.0 to the critical damage multiplier if it crits; it does not guarantee a critical hit. A 2x critical becomes 3x. Emptying the magazine also reduces that upcoming reload's duration by 40%, once. All pellets from the last shotgun round qualify. |
 | Demolitionist | Player / unlock | Player-attributed attacks deal 3x damage to destructible walls. A lethal player demolition hit creates exactly one bonus 20-XP shard. Walls do not count as enemy kills. |
 
-Battery, Ricochet, Heavy Caliber and Shrapnel grant +1 / +1.5 / +2 / +2.5 / +3 / +3.5 points by rarity. Pick limits count cards, not points. Half points stack; a remaining half gives a 50% chance of one extra bounce, pierce or restored round per projectile or deflection. Shrapnel uses fractional damage directly before final rounding. Boolean unlocks and the original numeric rarity curves are unchanged.
+Battery, Ricochet, Heavy Caliber and Shrapnel grant +1 / +1.5 / +2 / +2.5 / +3 / +3.5 points by rarity. Pick limits count cards, not points. Half points stack; a remaining half gives a 50% chance of one extra bounce, pierce or restored round per projectile or deflection. Shrapnel uses fractional damage directly before final rounding. Each one-time unlock stays at level 1, but its effect improves with rarity. The behavior tables describe Common values. Each rarity above Common adds one step, up to five steps at Mythic:
+
+| Upgrade | Scaled effect | Common | Step | Mythic |
+| --- | --- | ---: | ---: | ---: |
+| Crit Overload | Crit duration | 1s | 0.2s | 2s |
+| Explosive Retaliation | Blast damage | 30 | 6 | 60 |
+| Shockwave | Wave damage | 12 | 3 | 27 |
+| Bullet Vortex | Pull range | 120px | 12px | 180px |
+| Chronoshift | Slow duration | 0.5s | 0.1s | 1s |
+| Dash Strike | Hit damage | 15 | 5 | 40 |
+| Berserker | Fire rate bonus | 25% | 5 points | 50% |
+| Overclocked Chamber | Final-round reload time reduction | 40% | 5 points | 65% |
+| Demolitionist | XP per destroyed wall | 20 | 5 | 45 |
+
+The combat suite checks all 31 cards at all six rarities for increasing stat power and one pick per level. Caps, random fractional procs and rounding can still limit individual outcomes.
 
 ## Existing Upgrade Audit
 
 | Upgrade | Result |
 | --- | --- |
 | Armor | Flat reduction applied before health loss, minimum damage zero. Absorption does not heal. |
-| Damage Buff | Adds flat damage to weapons, reflected shots, parry area attacks and Dash Strike. Copies inherit the computed damage without applying the bonus again. |
+| Damage Buff (shared Core) | Adds flat damage to weapons, reflected shots, parry area attacks and Dash Strike. Copies inherit the computed damage without applying the bonus again. |
 | Evasion | Fixed a unit mismatch while preserving the existing diminishing-returns design. UpgradeManager stores rating / 100, so the curve's denominator uses 0.5 rather than 50. A 2.5-rating pick gives about 4.76% effective dodge chance; 50 rating gives 50%. Finite rating never guarantees invulnerability. The card now explicitly describes rating. |
 | Attack Speed | Fire-rate scaling retained; matching magazine scaling added. Capacity rounds upward and grants at least one additional round per purchased rank. New weapons receive their wielder before initialization. |
 | Life Steal | Enemy death now awards healing once to the actual killer, including explosion, shockwave, dash, shrapnel and reflected kills. Repeated hits on dead enemies and destroyed walls cannot farm healing. |
@@ -36,10 +50,10 @@ Battery, Ricochet, Heavy Caliber and Shrapnel grant +1 / +1.5 / +2 / +2.5 / +3 /
 | Explosive Retaliation | Explosion remains centered on the original shooter when available, otherwise the parried projectile. Damages enemies within 80px for 30 base damage and now credits kills correctly. |
 | Heal on Deflect | Flat heal on successful deflection only, once per projectile, capped at max health. |
 | Shockwave | Existing 90px radius, 12 base damage and 32px push retained; now stuns for 1.5s, including preventing boss throws. |
-| Window Extension | +0.08s and +8 degrees of guard width per effective power rank, capped at 160 degrees of coverage. Active windows now freeze during upgrade pauses. |
+| Window Extension (shared Core) | +0.08s and +8 degrees of guard width per effective power rank, capped at 160 degrees of coverage. Active windows now freeze during upgrade pauses. |
 | Parry Accuracy / Focus Beam | Narrows reflected-shot spread by 6 degrees per effective rank to straight shots at 10. Fixed the old 60-degree spread being sampled as +/-60 (120 total). Adds +25% reflected speed and +20% reflected damage per effective rank, capped at rank 10 for these combat bonuses. Existing bonus parry XP beyond rank 10 remains. Never narrows the catching cone. |
 
-All 25 resources are covered by apply/rebuild/reset checks. Rank counts and rarity-weighted bonus dictionaries remain separate. New effects reset with CombatStats and flow through the existing run-state persistence; fresh player resources are duplicated to prevent accidental resource sharing.
+The 25 non-class resources have apply/rebuild/reset checks. See class_abilities_test.gd for the six class-specific cores. Rank counts and rarity-weighted bonus dictionaries remain separate. New effects reset with CombatStats and flow through the existing run-state persistence; fresh player resources are duplicated to prevent accidental resource sharing.
 
 ## Shared Combat Fixes
 

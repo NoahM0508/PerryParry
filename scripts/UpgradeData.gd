@@ -32,6 +32,7 @@ enum Rarity {
 @export var scales_with_rarity: bool = true
 ## Linear bonus per rarity for count-based upgrades, instead of exponential scaling.
 @export var rarity_step := 0.0
+@export var bonus_suffix := ""
 
 # This is the stat this upgrade modifies
 @export var stat_name: String

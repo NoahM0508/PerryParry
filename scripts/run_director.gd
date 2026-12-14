@@ -30,6 +30,10 @@ var active_wave_enemies: Array[Node] = []
 var is_spawning: bool = false
 var arena_completed: bool = false
 var is_overtime_active: bool = false
+var boss_room := false
+var finale := false
+var finale_roster: Array[int] = []
+const BOSS := preload("res://PerryParry/scenes/boss_enemy.tscn")
 
 var spawn_timer: Timer
 var overtime_timer: Timer
@@ -37,6 +41,20 @@ var overtime_timer: Timer
 
 func _ready() -> void:
 	add_to_group("RunDirector")
+	var path := get_parent().scene_file_path
+	boss_room = path.ends_with("/boss_arena.tscn")
+	var depth := UpgradeManager.depth
+	if boss_room:
+		var exit = get_node(exit_door_path)
+		exit.descent_gate = depth < 3
+	elif depth > 1 and (path.ends_with("/arena_room_1.tscn") or path.ends_with("/arena_room_2.tscn")):
+		var pairs := 2 if path.ends_with("/arena_room_2.tscn") else 1
+		for extra in range(depth-1):
+			wave_enemy_counts.append(20 + 5 * (extra+pairs))
+		for pair in range(pairs):
+			finale_roster.append(BossEnemy.Kind.OOZE)
+			if depth == 3:
+				finale_roster.append(BossEnemy.Kind.MAGE)
 	var terrain = get_parent().get_node_or_null("TileMap")
 	if terrain is TileMap and terrain.get_layers_count() >= 4:
 		var variant := hash([UpgradeManager.dungeon.get("seed", 0), get_parent().scene_file_path])
@@ -115,8 +133,8 @@ func _on_spawn_timer_timeout() -> void:
 		spawn_timer.stop()
 		print("RunDirector: All ", target_count, " enemies spawned for Wave ", current_wave_index + 1)
 
-func spawn_single_enemy(at_marker: Node2D = null) -> void:
-	var scene_to_spawn = enemy_scene
+func spawn_single_enemy(at_marker: Node2D = null, trial_boss := -1) -> void:
+	var scene_to_spawn = BOSS if trial_boss >= 0 else enemy_scene
 	if scene_to_spawn == null:
 		scene_to_spawn = load("res://PerryParry/scenes/Enemy.tscn")
 	if scene_to_spawn == null:
@@ -124,12 +142,19 @@ func spawn_single_enemy(at_marker: Node2D = null) -> void:
 		return
 
 	var instance = scene_to_spawn.instantiate()
+	if instance is BossEnemy:
+		instance.kind = trial_boss if trial_boss >= 0 else UpgradeManager.depth - 1
+		instance.trial = trial_boss >= 0
+		instance.throw_elapsed = -0.47 * active_wave_enemies.size()
 	if instance.has_node("Weapon") and "role" in instance:
-		instance.role = instance.Roles.select(enemies_spawned_in_wave + current_wave_index)
+		instance.overtime_spawn = is_overtime_active
+		instance.role = instance.Roles.select(enemies_spawned_in_wave + current_wave_index, UpgradeManager.depth)
 	var points = get_spawn_points()
 	var offset := Vector2(randf_range(-20.0, 20.0), randf_range(-20.0, 20.0))
 	if at_marker:
 		instance.global_position = at_marker.global_position
+	elif boss_room and not is_overtime_active:
+		instance.global_position = points[0].global_position
 	elif points.size() > 0:
 		var pt = points[randi() % points.size()]
 		instance.global_position = pt.global_position + offset
@@ -170,21 +195,57 @@ func _process(_delta: float) -> void:
 			alive_count += 1
 
 	if alive_count == 0 and enemies_spawned_in_wave >= wave_enemy_counts[current_wave_index]:
+		if finale:
+			on_all_waves_completed()
+			return
 		print("--- WAVE ", current_wave_index + 1, " CLEARED! ---")
 		wave_cleared.emit(current_wave_index + 1, wave_enemy_counts.size())
 		var next_index = current_wave_index + 1
 		if next_index < wave_enemy_counts.size():
 			start_wave(next_index)
+		elif not finale_roster.is_empty():
+			_start_finale()
 		else:
 			on_all_waves_completed()
+
+func _start_finale() -> void:
+	finale = true
+	active_wave_enemies.clear()
+	var points := get_spawn_points()
+	var player := get_tree().get_first_node_in_group("Player") as Node2D
+	var occupied := [player.global_position]
+	for kind in finale_roster:
+		# Maximize the minimum separation from Perry and the other champions.
+		var best := -1.0
+		var chosen: Node2D
+		for point in points:
+			var gap := INF
+			for pos in occupied:
+				gap = minf(gap,point.global_position.distance_squared_to(pos))
+			if gap > best:
+				best = gap
+				chosen = point
+		occupied.append(chosen.global_position)
+		points.erase(chosen)
+		spawn_single_enemy(chosen,kind)
+	player.hud.show_banner_message("ARENA GUARDIANS", Color("ffb67d"), 1.6)
 
 func on_all_waves_completed() -> void:
 	if arena_completed:
 		return
 	arena_completed = true
 	all_waves_cleared.emit()
-	if get_tree().current_scene.scene_file_path.ends_with("/boss_arena.tscn"):
-		enemy_scene = load("res://PerryParry/scenes/Enemy.tscn")
+	if boss_room:
+		var player = get_tree().get_first_node_in_group("Player")
+		if not player or player.health <= 0:
+			return
+		if UpgradeManager.depth < 3:
+			unlock_exit_door()
+			player.hud.on_boss_defeated(false)
+		else:
+			enemy_scene = load("res://PerryParry/scenes/Enemy.tscn")
+			UpgradeManager.records.clear_boss(UpgradeManager, player)
+			player.hud.on_boss_defeated(true)
 		return
 	if not auto_start:
 		return # The modular dungeon owns rewards and gates for this room.

@@ -7,9 +7,13 @@
 script = ExtResource("1_hb7sp")
 id = "crit_overload"
 title = "Crit Overload"
-description = "Grants a 50% critical hit chance for 1 seconds immediately following a successful parry."
+description = "After a parry, gain 50% critical hit chance for the listed duration."
 type = 1
 icon = ExtResource("1_ei7r0")
+max_level = 1
 repeatable = false
+increase_amount = 1
+rarity_step = 0.2
+bonus_suffix = " s crit boost"
 stat_name = "crit_overload"
 metadata/_custom_type_script = "uid://ddvlfj2nro4gv"

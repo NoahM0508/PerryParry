@@ -124,6 +124,9 @@ func request_quit() -> void:
 	if quitting:
 		return
 	quitting = true
+	var hero := get_tree().get_first_node_in_group("Player")
+	if hero:
+		UpgradeManager.records.finish(UpgradeManager, hero, false)
 	get_tree().paused = true
 	for player in get_tree().get_nodes_in_group("GameAudio"):
 		player.stop()

@@ -24,9 +24,34 @@ func wait_nav(d) -> void:
 	NavigationServer2D.map_force_update(d.get_world_2d().navigation_map)
 	await physics_frame
 
+func check_routes(planner, value: int) -> void:
+	var blocked := {}
+	for cell in planner.shortcut_cells:
+		blocked[cell] = true
+	for room in planner.rooms.values():
+		if room.kind == "combat":
+			for offset in Layout.TEMPLATES[room.variant].breakable_cells:
+				blocked[room.center + offset] = true
+	var start: Vector2i = planner.rooms[Vector2i.ZERO].center
+	var visited := {start:true}
+	var stack := [start]
+	while not stack.is_empty():
+		var tile: Vector2i = stack.pop_back()
+		for dir: Vector2i in Layout.DIRS:
+			var cell := tile + dir
+			if not visited.has(cell) and not blocked.has(cell) and planner.floor_cells.has(cell):
+				visited[cell] = true
+				stack.append(cell)
+	for room in planner.rooms.values():
+		check(visited.has(room.center), "room center reachable before wall breaks, seed %d" % value)
+		if room.kind == "combat":
+			for offset in Layout.TEMPLATES[room.variant].spawn_cells:
+				check(visited.has(room.center + offset), "reachable guards, seed %d" % value)
+
 func run() -> void:
 	var manager = root.get_node("UpgradeManager")
 	var planner = load(MAZE).instantiate()
+	var seen := {}
 	for value in range(256):
 		var rooms := Layout.generate(value)
 		planner.floor_cells.clear()
@@ -38,7 +63,9 @@ func run() -> void:
 		for room in rooms.values():
 			if room.kind == "combat":
 				variants[room.variant] = true
-		check(variants.size() == 11, "all eleven combat layouts")
+		check(variants.size() == 11, "eleven distinct combat layouts")
+		seen.merge(variants)
+		check_routes(planner, value)
 		check(planner.vaults.size() == 2, "two vaults for seed %d" % value)
 		for entry in planner.vaults:
 			var center: Vector2i = planner.vaults[entry]
@@ -57,6 +84,7 @@ func run() -> void:
 			if room.has("shortcut"):
 				shortcuts += 1
 		check(ids.has(1) and ids.has(2) and shortcuts == 1, "separate gates and shortcut")
+	check(seen.size() == Layout.TEMPLATES.size(), "every combat template selected")
 	planner.free()
 	manager.dungeon = {"seed":42, "dead":{}, "broken":{}, "seals":{}, "cache":false}
 	change_scene_to_file(MAZE)
@@ -113,7 +141,7 @@ func run() -> void:
 			await process_frame
 			get_first_node_in_group("Boss").die()
 			await create_timer(2.7).timeout
-			check(director.is_overtime_active and director.enemy_scene.resource_path.ends_with("/Enemy.tscn"), "normal overtime")
+			check(not director.is_overtime_active and exit_gate.is_unlocked and exit_gate.descent_gate, "Ooze opens descent, not overtime")
 			break
 		trial += 1
 		check(room.scene_file_path.ends_with("arena_room_%d.tscn" % trial), "trial destination")

@@ -46,6 +46,19 @@ func run() -> void:
 		player.weapon_holder.update_weapon(data)
 		var gun = player.weapon_holder.get_weapon()
 		gun.aim_at_cursor = false
+		for side in [-1.0, 1.0]:
+			var target: Vector2 = gun.global_position + Vector2(side * 200, 90)
+			gun.aim_at_point(target)
+			var offset: Vector2 = data.muzzle_position * Vector2(1, side)
+			check(gun.sprite.flip_v == (side < 0) and gun.muzzle.position.is_equal_approx(offset), data.weapon_name + " mirrored origin")
+			check(gun.muzzle.global_position.direction_to(target).is_equal_approx(gun.aim_direction), data.weapon_name + " aimed from muzzle")
+		gun.fire_weapon(Vector2.LEFT, player)
+		for bullet in get_nodes_in_group("Projectiles"):
+			check(bullet.global_position.is_equal_approx(gun.global_position - data.muzzle_position * Vector2(1,-1)), data.weapon_name + " left shot")
+			bullet.free()
+		player.weapon_holder.update_weapon(data)
+		gun = player.weapon_holder.get_weapon()
+		gun.aim_at_cursor = false
 		gun.fire_weapon(Vector2.RIGHT, player)
 		var shots := get_nodes_in_group("Projectiles")
 		check(shots.size() == data.number_of_projectiles, data.weapon_name + " fires")

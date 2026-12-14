@@ -51,22 +51,27 @@ func _physics_process(delta: float) -> void:
 	var slowed_time := minf(delta, slow_timer)
 	slow_timer = maxf(0.0, slow_timer - delta)
 	var remaining := minf(speed * (delta - slowed_time * 0.5), max_range - distance_travelled)
-	var excludes: Array[RID] = [get_rid()]
-	excludes.append_array(_hit_bodies)
-	if is_instance_valid(shooter) and shooter is CollisionObject2D:
-		excludes.append(shooter.get_rid())
-	for ally in get_tree().get_nodes_in_group("Player" if _friendly else "Enemies"):
-		if ally is CollisionObject2D:
-			excludes.append(ally.get_rid())
+	var excludes: Array[RID] = _hit_bodies.duplicate()
+	var space := get_world_2d().direct_space_state
+	var query := PhysicsRayQueryParameters2D.new()
+	query.collision_mask = collision_mask
+	query.hit_from_inside = true
 	# Swept rays prevent fast bullets tunneling through walls and piercing targets.
 	for iteration in range(16):
 		if remaining <= 0.001 or _finished:
 			break
 		var from := global_position
 		var destination := from + direction.normalized() * remaining
-		var query := PhysicsRayQueryParameters2D.create(from, destination, collision_mask, excludes)
-		query.hit_from_inside = true
-		var hit := get_world_2d().direct_space_state.intersect_ray(query)
+		query.from = from
+		query.to = destination
+		query.exclude = excludes
+		var hit := space.intersect_ray(query)
+		# Skip only allies on this segment. They must not consume piercing or
+		# the bounce budget, or hide the wall immediately behind a crowd.
+		while not hit.is_empty() and _ignores(hit.collider):
+			excludes.append(hit.rid)
+			query.exclude = excludes
+			hit = space.intersect_ray(query)
 		var end: Vector2 = hit.position if not hit.is_empty() else destination
 		if not _friendly:
 			var player := get_tree().get_first_node_in_group("Player")

@@ -12,7 +12,7 @@ signal destroyed(wall: DestructibleWall)
 
 var current_health: int
 var is_broken: bool = false
-var _demolition_kill: bool = false
+var _demolition_xp := 0
 
 func receive_damage(amount: int, source: Node) -> void:
 	if is_broken:
@@ -20,7 +20,7 @@ func receive_damage(amount: int, source: Node) -> void:
 	var stats = source.get("combat_stats") if is_instance_valid(source) else null
 	var demolition: bool = stats != null and stats.has_demolitionist
 	var final_damage := amount * (3 if demolition else 1)
-	_demolition_kill = demolition and final_damage >= current_health
+	_demolition_xp = stats.demolition_xp if demolition and final_damage >= current_health else 0
 	take_damage(final_damage)
 
 func _ready() -> void:
@@ -58,9 +58,9 @@ func destroy() -> void:
 	is_broken = true
 	var fx := preload("res://PerryParry/scripts/pixel_fx.gd")
 	fx.burst(self, global_position, fx.BREAK, 48, Color("ffd5ad"))
-	if _demolition_kill and get_tree().current_scene != null:
+	if _demolition_xp > 0 and get_tree().current_scene != null:
 		var shard = load("res://PerryParry/scenes/xp_shard.tscn").instantiate()
-		shard.xp_amount = 20
+		shard.xp_amount = _demolition_xp
 		var parent := get_tree().current_scene
 		shard.position = parent.to_local(global_position) if parent is Node2D else global_position
 		parent.call_deferred("add_child", shard)

@@ -28,8 +28,7 @@ var current_ammo: int
 var is_reloading: bool = false
 var can_shoot: bool = true
 var aim_direction: Vector2 = Vector2.RIGHT
-var _orig_sprite_scale_x: float = 1.0
-var reload_boost_pending: bool = false
+var reload_reduction_pending := 0.0
 
 @onready var muzzle := get_node_or_null(muzzle_node_path)
 @onready var fire_timer := get_node_or_null(fire_timer_node_path) as Timer
@@ -37,6 +36,8 @@ var reload_boost_pending: bool = false
 @onready var sprite := get_node_or_null(sprite_node_path) as Sprite2D
 
 var reload_sprite: Sprite2D
+var reload_crosshair: Sprite2D
+var owns_cursor := false
 
 func _ready() -> void:
 	var legacy_revolver = get_node_or_null("Revolver")
@@ -52,7 +53,6 @@ func _ready() -> void:
 	if sprite:
 		if stats.weapon_texture:
 			sprite.texture = stats.weapon_texture
-		_orig_sprite_scale_x = sprite.scale.x
 		if stats.rarity >= WeaponStats.Rarity.RARE and wielder and wielder.is_in_group("Player"):
 			var sparks := CPUParticles2D.new()
 			sparks.amount = 2 * stats.rarity
@@ -85,42 +85,93 @@ func _ready() -> void:
 		var cursor_layer := CanvasLayer.new()
 		cursor_layer.layer = 12
 		add_child(cursor_layer)
+		reload_crosshair = Sprite2D.new()
+		reload_crosshair.texture = preload("res://PerryParry/assets/Extra/Crosshair.png")
+		reload_crosshair.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		reload_crosshair.hide()
+		cursor_layer.add_child(reload_crosshair)
 		reload_sprite = Sprite2D.new()
 		reload_sprite.texture = reload_texture
 		reload_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		reload_sprite.visible = false
-		cursor_layer.add_child(reload_sprite)
+		reload_crosshair.add_child(reload_sprite)
+		get_window().focus_exited.connect(_hide_reload_cursor)
+		get_window().mouse_exited.connect(_hide_reload_cursor)
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PAUSED and is_instance_valid(reload_sprite):
+	if what in [NOTIFICATION_PAUSED, NOTIFICATION_EXIT_TREE]:
+		_hide_reload_cursor()
+
+func _hide_reload_cursor() -> void:
+	if is_instance_valid(reload_crosshair):
+		reload_crosshair.hide()
 		reload_sprite.hide()
+	if owns_cursor:
+		if Input.mouse_mode == Input.MOUSE_MODE_HIDDEN:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		owns_cursor = false
 
 func _update_reload_cursor(delta: float, cursor: Vector2) -> void:
 	var viewport := get_viewport()
-	reload_sprite.position = cursor
-	# The OS cursor uses physical pixels, independently of camera and HUD zoom.
-	var stretch := viewport.get_screen_transform().get_scale()
-	reload_sprite.scale = Vector2.ONE * reload_icon_scale / stretch
+	if not viewport.get_visible_rect().has_point(cursor) or (not get_window().has_focus() and DisplayServer.get_name() != "headless"):
+		_hide_reload_cursor()
+		return
+	# Draw both layers in the same frame; a hardware cursor can lead a rendered ring.
+	if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+		owns_cursor = true
+	reload_crosshair.position = cursor
+	reload_crosshair.scale = Vector2.ONE / viewport.get_screen_transform().get_scale()
+	reload_crosshair.show()
+	reload_sprite.scale = Vector2.ONE * reload_icon_scale
 	reload_sprite.rotation += 10.0 * delta
 	reload_sprite.visible = true
 
-func _process(delta: float) -> void:
-	if is_reloading and reload_sprite:
-		_update_reload_cursor(delta, get_viewport().get_mouse_position())
+func cursor_target() -> Vector2:
+	if is_instance_valid(wielder) and wielder.has_method("aim_point"):
+		return wielder.aim_point()
+	return get_global_mouse_position()
 
+func _process(delta: float) -> void:
 	if not aim_at_cursor:
 		return
-		
-	var mouse_pos = get_global_mouse_position()
-	var origin = muzzle.global_position if muzzle else global_position
-	var dir = mouse_pos - origin
-	
-	if dir.length_squared() > 0:
-		aim_direction = dir.normalized()
-		rotation = aim_direction.angle()
+	var target := cursor_target()
+	if reload_sprite:
+		var pad: bool = is_instance_valid(wielder) and wielder.has_method("aim_point") and not wielder.stick_aim.is_zero_approx()
+		if is_reloading or pad:
+			_update_reload_cursor(delta, get_canvas_transform() * target)
+			reload_sprite.visible = is_reloading and reload_crosshair.visible
+		elif reload_crosshair.visible:
+			_hide_reload_cursor()
+	aim_at_point(target)
 
+func muzzle_offset(direction: Vector2) -> Vector2:
+	var offset := stats.muzzle_position
+	if direction.x < 0.0:
+		offset.y = -offset.y
+	return offset
+
+func _face(direction: Vector2) -> void:
+	aim_direction = direction
+	global_rotation = direction.angle()
 	if sprite:
-		sprite.flip_v = (cos(rotation) < 0.0)
+		sprite.flip_v = direction.x < 0.0
+	if muzzle:
+		muzzle.position = muzzle_offset(direction)
+
+func aim_at_point(target: Vector2) -> void:
+	var delta_pos := target - global_position
+	if delta_pos.is_zero_approx() or not stats:
+		return
+	var direction := delta_pos.normalized()
+	# Compensate for the off-center barrel without feeding last frame's marker back into aim.
+	if muzzle:
+		var offset := muzzle_offset(direction) * global_scale
+		if delta_pos.length_squared() > offset.length_squared():
+			var corrected := direction.rotated(-asin(offset.y / delta_pos.length()))
+			if (corrected.x < 0.0) == (direction.x < 0.0):
+				direction = corrected
+	_face(direction)
 
 func can_fire() -> bool:
 	return can_shoot and not is_reloading and current_ammo > 0 and stats != null and stats.projectile_scene != null
@@ -148,6 +199,7 @@ func fire_weapon(direction: Vector2 = Vector2.RIGHT, shooter = null) -> void:
 		direction = aim_direction
 		
 	var base_dir = direction.normalized()
+	_face(base_dir)
 	var spread_rad = deg_to_rad(stats.spread_angle)
 	var owner_stats = wielder.get("combat_stats") if is_instance_valid(wielder) else null
 	var final_round: bool = current_ammo == 1 and owner_stats != null and owner_stats.has_overclocked_chamber
@@ -200,7 +252,7 @@ func fire_weapon(direction: Vector2 = Vector2.RIGHT, shooter = null) -> void:
 			
 	current_ammo -= 1
 	if final_round:
-		reload_boost_pending = true
+		reload_reduction_pending = owner_stats.chamber_reduction / 100.0
 	can_shoot = false
 	emit_signal("ammo_changed", current_ammo, get_magazine_size())
 
@@ -228,11 +280,11 @@ func reload() -> void:
 	emit_signal("reload_started")
 	
 	if reload_sprite:
-		_update_reload_cursor(0.0, get_viewport().get_mouse_position())
+		_update_reload_cursor(0.0, get_canvas_transform() * cursor_target())
 		
 	if reload_timer:
-		reload_timer.start(maxf(0.01, get_reload_time() * (0.6 if reload_boost_pending else 1.0)))
-		reload_boost_pending = false
+		reload_timer.start(maxf(0.01, get_reload_time() * (1.0 - reload_reduction_pending)))
+		reload_reduction_pending = 0.0
 
 func restore_ammo(amount: int) -> void:
 	if amount <= 0 or stats == null:
@@ -242,15 +294,14 @@ func restore_ammo(amount: int) -> void:
 		is_reloading = false
 		if reload_timer:
 			reload_timer.stop()
-		if reload_sprite:
-			reload_sprite.visible = false
+		_hide_reload_cursor()
 		reload_finished.emit()
 	ammo_changed.emit(current_ammo, get_magazine_size())
 
 func _on_reload_complete() -> void:
 	current_ammo = get_magazine_size()
 	is_reloading = false
-	if reload_sprite: reload_sprite.visible = false
+	_hide_reload_cursor()
 	emit_signal("ammo_changed", current_ammo, get_magazine_size())
 	emit_signal("reload_finished")
 
@@ -270,7 +321,7 @@ func get_fire_rate() -> float:
 			if wielder_stats.surge_fire_bonus > 0.0 and wielder.surge_timer > 0.0:
 				rate *= 1.0 + wielder_stats.surge_fire_bonus
 			if wielder_stats.is_berserking(wielder.health, wielder.max_health):
-				rate *= 1.25
+				rate *= 1.0 + wielder_stats.berserk_rate / 100.0
 		elif wielder.has_method("get_action_speed_multiplier"):
 			rate *= wielder.get_action_speed_multiplier()
 	return rate

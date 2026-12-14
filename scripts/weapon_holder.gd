@@ -42,6 +42,8 @@ func update_weapon(stats: Resource) -> void:
 
 func fire() -> void:
 	if current_weapon and current_weapon.has_method("fire_weapon"):
+		if current_weapon.aim_at_cursor:
+			current_weapon.aim_at_point(current_weapon.cursor_target())
 		current_weapon.fire_weapon(current_weapon.aim_direction, owner_character)
 
 func reload() -> void:

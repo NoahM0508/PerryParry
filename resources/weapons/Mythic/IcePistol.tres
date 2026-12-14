@@ -19,4 +19,5 @@ ammo_icon = ExtResource("1_ksvk3")
 fire_sound = ExtResource("2_mpho2")
 damage = 100.0
 magazine_size = 12
+hit_effect = 1
 metadata/_custom_type_script = "uid://dxy6j5tfoppal"

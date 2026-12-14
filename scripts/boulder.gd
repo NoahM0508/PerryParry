@@ -10,7 +10,8 @@ var storm := false
 
 func _draw() -> void:
 	if core and not is_parried:
-		draw_arc(Vector2.ZERO, 17, 0, TAU, 24, Color.WHITE, 2)
+		draw_arc(Vector2.ZERO, 17, 0, TAU, 24, Color("ffbf3e"), 3)
+		draw_arc(Vector2.ZERO, 15, 0, TAU, 24, Color("fff7b4"), 1)
 
 func _init() -> void:
 	speed = 300.0

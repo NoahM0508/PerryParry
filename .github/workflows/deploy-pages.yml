@@ -1,0 +1,78 @@
+name: Deploy Perry Parry
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: perry-parry-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'NoahM0508/PerryParry' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: PerryParry/website/package-lock.json
+
+      - name: Install Godot 4.8 stable and Web templates
+        working-directory: ${{ runner.temp }}
+        run: |
+          release=https://github.com/godotengine/godot-builds/releases/download/4.8-stable
+          for file in Godot_v4.8-stable_linux.x86_64.zip Godot_v4.8-stable_export_templates.tpz; do
+            curl -fsSL --retry 3 "$release/$file" -o "$file"
+          done
+          sha512sum -c - <<'SUMS'
+          3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b  Godot_v4.8-stable_linux.x86_64.zip
+          1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307  Godot_v4.8-stable_export_templates.tpz
+          SUMS
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip
+          install -Dm755 Godot_v4.8-stable_linux.x86_64 "$RUNNER_TEMP/bin/godot"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          unzip -jq Godot_v4.8-stable_export_templates.tpz 'templates/web*.zip' \
+            -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+
+      - name: Export Web preset
+        run: |
+          godot --version
+          godot --headless --path . --import
+          set -o pipefail
+          godot --headless --path . --export-release Web 2>&1 | tee "$RUNNER_TEMP/export.log"
+          if grep -q 'ERROR:' "$RUNNER_TEMP/export.log"; then
+            exit 1
+          fi
+
+      - name: Check Svelte site
+        working-directory: PerryParry/website
+        run: |
+          npm ci
+          npm run check
+
+      - name: Build, validate and publish to gh-pages
+        working-directory: PerryParry/website
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          # pages.mjs creates a separate repository for its fast-forward push.
+          gh auth setup-git --hostname github.com
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          npm run deploy:pages
+          # GITHUB_TOKEN pushes do not automatically trigger branch-based Pages builds.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

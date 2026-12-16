@@ -1,20 +1,13 @@
 # Godot 4+ specific ignores
 .godot/
-.nomedia
+/android/
 
-# Godot-specific ignores
-.import/
-export.cfg
+# Keep local export credentials and signing keys out of Git.
 export_credentials.cfg
-
-# Imported translations (automatically generated from CSV files)
-*.translation
-
-# Mono-specific ignores
-.mono/
-data_*/
-mono_crash.*.json
-
-# Kao's full Dungeon pack is licensed locally, not for source redistribution.
-/assets/tiles/Dungeon/Dungeon.rar
-/assets/tiles/Dungeon/Dungeon/
+*.keystore
+*.jks
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example

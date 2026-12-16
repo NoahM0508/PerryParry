@@ -99,13 +99,13 @@ perry-parry/
 
 ## Development Roadmap
 
-Use [Project Context and Roadmap](PROJECT_CONTEXT.md) for current decisions, completed milestones, playtest issues, next steps and verification notes. Keep the checklist there so the two READMEs stay in sync.
+Use [Project Context and Roadmap](PerryParry/PROJECT_CONTEXT.md) for current decisions, completed milestones, playtest issues, next steps and verification notes. Keep the checklist there so the two READMEs stay in sync.
 
 - Current run: explore a seeded maze, clear two separate wave arenas, earn both seals, defeat the boss and survive overtime.
 - Next playtest: check parry tint, directional dash trails and enemy warning timing before increasing encounter density.
 - Later work: backtracking encounters, breakable cover, map and loadout views, settings, boss phases, export checks, character classes and build customization.
 
-The [Art and Audio Backlog](ART_AND_AUDIO_BACKLOG.md) tracks individual effects and asset needs.
+The [Art and Audio Backlog](PerryParry/ART_AND_AUDIO_BACKLOG.md) tracks individual effects and asset needs.
 
 ---
 

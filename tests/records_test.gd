@@ -103,6 +103,10 @@ func run() -> void:
 	var pause = player.get_node("Camera2D/PauseMenu")
 	pause.toggle_pause()
 	pause._on_quit_to_menu_button_pressed()
+	var confirm = pause.get_child(-1)
+	check(confirm is ConfirmationDialog and not records.current.is_empty(), "Retirement requires confirmation")
+	if confirm is ConfirmationDialog:
+		confirm.confirmed.emit()
 	await scene_changed
 	check(records.profile.totals.runs == 2 and records.profile.totals.deaths == 1 and records.profile.history[0].outcome == "Retired", "Retirement is not death")
 	await capture("records-home")
@@ -118,7 +122,11 @@ func run() -> void:
 	menu._close()
 	var stub: Dictionary = records.profile.history[0].duplicate(true)
 	records.path = ""
+	records.before = records.profile
+	records._commit(stub.duplicate(true))
+	check(records.profile.totals.runs == 2, "Finalized run cannot be committed twice")
 	for i in range(25):
+		stub.run_id = Crypto.new().generate_random_bytes(16).hex_encode()
 		records.before = records.profile
 		records._commit(stub.duplicate(true))
 	check(records.profile.history.size() == 20 and records.profile.totals.runs == 27, "History cap preserves lifetime totals")

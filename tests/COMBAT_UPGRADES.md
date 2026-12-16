@@ -1,37 +1,55 @@
-# Combat Upgrades and Audit
+# Combat upgrades | Phase 18
 
-Implemented against the latest game-design blueprint: 10 new resources, plus Focus Beam in Parry Accuracy, stun in Shockwave, and magazine capacity in Attack Speed. No art, audio, or menu redesign is required to use them.
+The catalog contains 21 Player, 15 Parry and 9 Core cards. All support at least five ranks. Each pick adds exactly one rank. UpgradeData.bonus_for supplies the separate rarity-weighted amount. The 25 cards below use five equal steps from Common to Mythic. Secondary effects use the same interpolation before caps. Fractional ammo, pierce and bounce totals roll their remainder once per event.
 
-## New Upgrades
+## Revised five-rank cards
 
-| Upgrade | Pool / ranks | Implemented behavior |
+| Card | Common to Mythic per pick | Rules |
 | --- | --- | --- |
-| Kinetic Battery | Parry / 2 | Each successful deflection restores 1 round per point, capped at magazine capacity. Restored ammunition cancels an in-progress reload; the ordinary firing cooldown still applies. |
-| Bullet Vortex | Parry / unlock | During the active window, pulls hostile projectiles within 120px toward the aimed guard at 480px/s. Wall checks prevent pulling through solid geometry. Pulling alone awards no parry rewards. |
-| Chronoshift | Parry / unlock | Successful deflections slow enemies and hostile projectiles within 240px by 50% for 0.5s. Refreshes rather than stacking multiplicatively. Slows movement, attack cooldowns and boss throws; no global time-scale changes. Animation/audio and ordinary heal/reload timers are not globally slowed. |
-| Ricochet | Player / 2 | Adds one wall bounce per point to fired and reflected projectiles. Uses collision normals; total traveled distance still limits range. |
-| Shrapnel Rounds | Player / 6 | First impact emits two shards dealing 15% of that projectile's damage. Each point beyond the first adds 5 percentage points, capped at 100%; 4 points add a third shard. Shards cannot split, pierce or ricochet again and do not re-hit the original target. |
-| Dash Strike | Player / unlock | Dashes travel 25% farther in the same time and grant 0.10s more invulnerability. They pass through enemies but still collide with walls. Hits each enemy at most once per dash for 15 base damage and 32px collision-aware knockback, then applies +30% incoming damage for 3s. |
-| Heavy Caliber | Player / 20 | Adds one additional enemy pierce per point to shots and reflections. Walls do not count as pierceable enemies. |
-| Berserker | Player / unlock | Strictly below 40% HP: +35% move speed, +25% fire rate and +50% reload speed. Uses current health; healing removes the bonus. Reload duration is sampled when reloading starts. |
-| Overclocked Chamber | Player / unlock | Last round adds 1.0 to the critical damage multiplier if it crits; it does not guarantee a critical hit. A 2x critical becomes 3x. Emptying the magazine also reduces that upcoming reload's duration by 40%, once. All pellets from the last shotgun round qualify. |
-| Demolitionist | Player / unlock | Player-attributed attacks deal 3x damage to destructible walls. A lethal player demolition hit creates exactly one bonus 20-XP shard. Walls do not count as enemy kills. |
+| Bullet Vortex | 24-48px | 96px base, 240px cap. Speed starts at 480px/s for one Common and caps at 720. Walls block the pull. |
+| Chronoshift | 0.25-0.50s | Up to 1.8s. Slow grows from 40% to 65% within 240px. Only the stronger of Wake and Chronoshift applies during overlap. |
+| Crit Overload | 0.4-0.8s and 25-50 percentage points | Caps at 4s and 100% chance. |
+| Explosive Retaliation | 20-45 damage | Shooter-centered radius of 72px plus 12 per rank, capped at 140. |
+| Shockwave | 10-25 damage | 80px plus 10 per rank, capped at 135. Push and 1.5s stun. Bosses resist further stuns and freezes for two seconds after stun. |
+| Dash Strike | 12-30 damage and 5-10% exposure | 20% base exposure for 3s, capped at 50%. Rank one grants 25% more reach and 0.10s extra protection once. |
+| Berserker | 15-35% fire rate | Below 40% HP, fire rate caps at +120%. Movement gains 20% plus 5% per rank and reload speed gains 30% plus 10% per rank. |
+| Overclocked Chamber | 0.5-1.2x extra crit and 8-15% reload cut | Last-round crit bonus caps at 4x. Empty reload reduction starts at 25% and caps at 75%. |
+| Demolitionist | 15-35 XP | Wall damage multiplier is 2 plus rank. Debris scales with accumulated XP from 15 damage in 48px to 45 in 96px. |
+| Kinetic Battery | 0.5-1.5 rounds | Caps at magazine capacity. Restored rounds cancel reload. Deflections cut remaining firing cooldown by 5% per rank once per firing cycle. |
+| Ricochet | 0.5-1.5 bounces and 10-20% damage | Five bounces total. Damage gains add up to 60% of original damage. Shards cannot bounce or split again. |
 
-Battery, Ricochet, Heavy Caliber and Shrapnel grant +1 / +1.5 / +2 / +2.5 / +3 / +3.5 points by rarity. Pick limits count cards, not points. Half points stack; a remaining half gives a 50% chance of one extra bounce, pierce or restored round per projectile or deflection. Shrapnel uses fractional damage directly before final rounding. Each one-time unlock stays at level 1, but its effect improves with rarity. The behavior tables describe Common values. Each rarity above Common adds one step, up to five steps at Mythic:
+## New five-rank cards
 
-| Upgrade | Scaled effect | Common | Step | Mythic |
-| --- | --- | ---: | ---: | ---: |
-| Crit Overload | Crit duration | 1s | 0.2s | 2s |
-| Explosive Retaliation | Blast damage | 30 | 6 | 60 |
-| Shockwave | Wave damage | 12 | 3 | 27 |
-| Bullet Vortex | Pull range | 120px | 12px | 180px |
-| Chronoshift | Slow duration | 0.5s | 0.1s | 1s |
-| Dash Strike | Hit damage | 15 | 5 | 40 |
-| Berserker | Fire rate bonus | 25% | 5 points | 50% |
-| Overclocked Chamber | Final-round reload time reduction | 40% | 5 points | 65% |
-| Demolitionist | XP per destroyed wall | 20 | 5 | 45 |
+| Deck | Card | Primary gain and cap | Secondary effect |
+| --- | --- | --- | --- |
+| Player | Slipstream Wake | 10-22% enemy slow, max 60 | Trail lasts 0.6s plus 0.15s per rank. Shots slow 8-16%, max 45%. |
+| Player | Volatile Mag | 18-40 damage, max 200 | Empty blast radius is 56px plus 8 per rank. Reload movement gains 12-25%, max 50%. |
+| Player | Quickdraw | 12-24% reload speed, max 75 | Completed reloads grant 10-20% fire rate for 1.2s, max 60%. |
+| Player | Velocity Rounds | 12-25% projectile speed, max 80 | Range gains 10-20%, max 60%. |
+| Player | Steady Aim | 10-20% spread cut, max 60 | Crit gains 4-9 percentage points, max 30. |
+| Player | Second Wind | 6-12% dash cooldown cut, max 35 | Mitigate 10-20% for 0.8s after dash, max 45%. |
+| Player | Scavenger | 45-90px pickup reach, max 300 | 5-12% chance of double XP and a bonus dungeon coin on the shard, max 35%. Ordinary kill coins remain automatic. |
+| Parry | Riposte Capacitor | 30-70% damage, max 250 | A catch charges the entire next trigger. Add 0.5-1.5 pierce, max 3. |
+| Parry | Aegis Feedback | 12-28 damage, max 140 | Perfect catches interrupt warnings within 64px plus 8 per rank. |
+| Parry | Counterforce | 18-40% damage, max 140 | Reflections push 8-16px, max 48px. |
+| Parry | Hair-Trigger Guard | 8-16% recovery cut, max 45 | Shortens missed parry recovery. Successful catches already reset cooldown. |
+| Parry | Momentum Guard | 12-25% speed, max 60 | Speed lasts 1.5s. Refund 0.15-0.35s of dash cooldown, max 1s. |
+| Parry | Ironclad Guard | 10-20% mitigation, max 60 | Mitigation applies during guard. Bank 2-5 shield per catch, max 25 until spent. |
+| Parry | Shatter Guard | 6-14% vulnerability, max 35 | Reflections refresh the mark for 2s plus 0.2s per rank. |
 
-The combat suite checks all 31 cards at all six rarities for increasing stat power and one pick per level. Caps, random fractional procs and rounding can still limit individual outcomes.
+## Automatic synergies
+
+Both named cards must reach rank three. Active names appear beside the cooldowns and use no slots.
+
+| Synergy | Pair | Effect |
+| --- | --- | --- |
+| Prism Ricochet | Ricochet + Focus Beam | One extra reflected bounce within cap. Steer up to 12 degrees toward the nearest enemy after bouncing. |
+| Event Horizon | Bullet Vortex + Chronoshift | Slow on entry and pull within 120px for 0.3s after success. |
+| Supercharged Round | Riposte Capacitor + Overclocked Chamber | All charged last-round pellets crit. |
+| Tempest Dash | Dash Strike + Slipstream Wake | 20% wider trail and 1.5x strike damage against wake-slowed enemies. |
+| Flash Reload | Volatile Mag + Quickdraw | The blast clears hostile shots in range. |
+| Bastion Pulse | Aegis Feedback + Shockwave | Perfect catches combine damage in the larger radius plus 24px. Interrupts grant Guardian 3 shield or others 4 HP. |
+| Siphon Rounds | Kinetic Battery + Shatter Guard | Restored ammo fires first and deals 15% extra against marked targets. |
 
 ## Existing Upgrade Audit
 
@@ -45,15 +63,12 @@ The combat suite checks all 31 cards at all six rarities for increasing stat pow
 | Max HP | Rebuilds add the capacity delta once. Removing upgrades clamps current HP to the new maximum without resurrecting a dead player. |
 | Movement Speed | Flat speed bonus retained; normal movement combines it with combo speed and live Berserker state. |
 | Passive Regen | Fractional healing accumulates into whole HP. Full/dead players do not accumulate a healing bank. |
-| Crit Overload | Successful deflection grants +50 percentage points of critical chance for 1s; total chance clamps to 100%. Expiration removes it. |
 | Bullet Duplication | Fixed lost non-exported runtime state from `Node.duplicate()`. Copies preserve damage, speed, owner, piercing and ricochet. Copies cannot grant additional parry rewards. Spread remains bounded. |
-| Explosive Retaliation | Explosion remains centered on the original shooter when available, otherwise the parried projectile. Damages enemies within 80px for 30 base damage and now credits kills correctly. |
 | Heal on Deflect | Flat heal on successful deflection only, once per projectile, capped at max health. |
-| Shockwave | Existing 90px radius, 12 base damage and 32px push retained; now stuns for 1.5s, including preventing boss throws. |
 | Window Extension (shared Core) | +0.08s and +8 degrees of guard width per effective power rank, capped at 160 degrees of coverage. Active windows now freeze during upgrade pauses. |
 | Parry Accuracy / Focus Beam | Narrows reflected-shot spread by 6 degrees per effective rank to straight shots at 10. Fixed the old 60-degree spread being sampled as +/-60 (120 total). Adds +25% reflected speed and +20% reflected damage per effective rank, capped at rank 10 for these combat bonuses. Existing bonus parry XP beyond rank 10 remains. Never narrows the catching cone. |
 
-The 25 non-class resources have apply/rebuild/reset checks. See class_abilities_test.gd for the six class-specific cores. Rank counts and rarity-weighted bonus dictionaries remain separate. New effects reset with CombatStats and flow through the existing run-state persistence; fresh player resources are duplicated to prevent accidental resource sharing.
+All 45 resources have rarity and rank checks. The original 25 non-class resources also have individual rebuild and reset checks. See class_abilities_test.gd for the six class-specific cores. Rank counts and rarity-weighted bonus dictionaries remain separate. New effects reset with CombatStats and flow through the existing run-state persistence; fresh player resources are duplicated to prevent accidental resource sharing.
 
 ## Shared Combat Fixes
 
@@ -80,10 +95,11 @@ From the directory containing `project.godot`:
 ```powershell
 & 'G:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe' --headless --path . --script res://PerryParry/tests/combat_upgrade_test.gd
 & 'G:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe' --headless --path . --script res://PerryParry/tests/upgrade_flow_test.gd
+& 'G:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe' --headless --path . --script res://PerryParry/tests/class_abilities_test.gd
 & 'G:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe' --headless --path . --script res://PerryParry/tests/navigation_test.gd
 ```
 
-Combat suite: 124 assertions using actual player, enemy, weapon, projectile, wall and boss scenes. Existing upgrade-flow, doorway/firing-line and navigation suites are regression coverage. For a rendered card preview, omit `--headless`, add `--rendering-method gl_compatibility` and append `-- capture`; it writes `perry-combat-cards.png` in the system temp directory.
+Combat suite runs 607 checks using actual player, enemy, weapon, projectile, wall and boss scenes. Existing upgrade-flow, doorway/firing-line and navigation suites are regression coverage. For a rendered card preview, omit `--headless`, add `--rendering-method gl_compatibility` and append `-- capture`; it writes `perry-combat-cards.png` in the system temp directory.
 
 Environment certificate warnings and the pre-existing enemy weapon initialization message can appear in headless runs. Neither indicates a failed assertion; script errors and failed checks must still be investigated.
 
@@ -94,5 +110,3 @@ Environment certificate warnings and the pre-existing enemy weapon initializatio
 - Dash through a pack, shoot a vulnerable target, then dash at a wall to verify the intended collision feel.
 - Break a destructible with Demolitionist, and check the bonus XP pickup.
 - Replace reused icons and add preferred sound/VFX cues. No new audio or animation assets were generated.
-
-The procedural-room, multi-phase boss and settings milestones remain future work. This change does not implement the older superseded upgrade proposals (such as Quickdraw or Emergency Discharge) outside the latest blueprint.

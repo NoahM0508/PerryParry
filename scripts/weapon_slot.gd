@@ -30,6 +30,7 @@ func _process(delta: float) -> void:
 
 func _glints() -> void:
 	var bounds: Vector2 = equipped_border.size
+	equipped_border.draw_rect(Rect2(4, bounds.y - 6, bounds.x - 8, 3), Style.GOLD)
 	equipped_border.draw_rect(Rect2(Vector2.ONE, bounds - Vector2(2,2)), tint, false, 2)
 	for i in range(grade - 1):
 		var phase := fmod(sparkle + i * 0.39, 1.0)
@@ -76,4 +77,4 @@ func setup(stats: WeaponStats, equipped: bool):
 		equipped_border.queue_redraw()
 
 	var frame := Style.SELECTED if equipped else Style.SLOT
-	add_theme_stylebox_override("panel", Style.box(frame, Color.WHITE))
+	add_theme_stylebox_override("panel", Style.box(frame, Color.WHITE if equipped else tint.darkened(0.18)))

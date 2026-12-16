@@ -51,9 +51,11 @@ func _run() -> void:
 	await test_hits()
 	await test_status_and_dash()
 	await test_swept_projectiles()
+	await test_dense_projectiles()
+	await test_combinations()
 	await create_timer(0.6).timeout
 	check(not paused, "Combat tests did not accidentally open an upgrade screen")
-	check(checks == 339, "All combat test sections executed")
+	check(checks == 607, "All combat test sections executed")
 	if "capture" in OS.get_cmdline_user_args():
 		await preview_cards()
 	world.queue_free()
@@ -124,7 +126,7 @@ func clear_projectiles() -> void:
 	await physics_frame
 
 func test_catalog() -> void:
-	check(manager.player_upgrades.size() == 14 and manager.parry_upgrades.size() == 8 and manager.core_upgrades.size() == 9, "Catalog loads all shared and class resources")
+	check(manager.player_upgrades.size() == 21 and manager.parry_upgrades.size() == 15 and manager.core_upgrades.size() == 9, "Catalog loads all shared and class resources")
 	var fields := {
 		"armor": "armor_rating", "evasion": "evasion_chance", "damage_buff": "bonus_damage",
 		"fire_rate": "fire_rate_multiplier", "life_steal": "life_steal", "max_hp": "bonus_max_health",
@@ -150,13 +152,32 @@ func test_catalog() -> void:
 		"rampart":"shield_capacity", "reforge":"shield_gain",
 		"long_stride":"surge_duration", "tailwind":"surge_fire_bonus"})
 	var catalog: Array = manager.player_upgrades + manager.parry_upgrades + manager.core_upgrades
-	check(catalog.size() == fields.size(), "Every upgrade has a rarity check")
+	fields.merge({
+		"slipstream_wake": "wake_slow",
+		"volatile_mag": "volatile_damage",
+		"quickdraw": "reload_boost",
+		"velocity_rounds": "velocity_bonus",
+		"steady_aim": "spread_cut",
+		"second_wind": "dash_cut",
+		"scavenger": "pickup_bonus",
+		"riposte_capacitor": "riposte_damage",
+		"aegis_feedback": "feedback_damage",
+		"counterforce": "counter_damage",
+		"hair_trigger_guard": "guard_cut",
+		"momentum_guard": "momentum_speed",
+		"ironclad_guard": "guard_defense",
+		"shatter_guard": "shatter_bonus",
+	})
+	check(catalog.size() == 45 and catalog.size() == fields.size(), "Every upgrade has a rarity check")
 	var saved_class: int = manager.build_index
 	var exclusions: Dictionary = manager.disabled_cards.duplicate()
 	manager.disabled_cards.clear()
 	for data in catalog:
+		check(data.max_level >= 5 and data.repeatable, data.id + " supports five ranks")
 		manager.build_index = maxi(0, data.class_index)
 		var previous := 0.0
+		var previous_five := 0.0
+		var monotone := true
 		for tier in UpgradeData.Rarity.values():
 			reset_player()
 			var offer: UpgradeCardData = manager.build_card(data, player.upgrades)
@@ -167,14 +188,169 @@ func test_catalog() -> void:
 			var power := float(player.combat_stats.get(fields[data.id]))
 			check(applied and power > previous and player.upgrades.get_upgrade_level(data.id, data.type) == 1, "%s scales at rarity %d" % [data.id,tier])
 			previous = power
+			var last := power
+			for pick in range(2, 6):
+				grant(data.id, offer.bonus_amount)
+				var current := float(player.combat_stats.get(fields[data.id]))
+				monotone = monotone and current >= last
+				last = current
+			monotone = monotone and last >= previous_five
+			previous_five = last
+		check(monotone, data.id + " scales through five picks across rarities")
+	reset_player()
+	for data in catalog:
+		if data.type != UpgradeData.UpgradeType.CORE:
+			for i in 5:
+				grant(data.id, data.bonus_for(UpgradeData.Rarity.MYTHIC, 16))
+	var limits := {
+		"wake_slow": 60,
+		"wake_shots": 45,
+		"volatile_damage": 200,
+		"reload_move": 50,
+		"reload_boost": 75,
+		"quick_fire": 60,
+		"velocity_bonus": 80,
+		"range_bonus": 60,
+		"spread_cut": 60,
+		"aim_crit": 30,
+		"dash_cut": 35,
+		"wind_guard": 45,
+		"pickup_bonus": 300,
+		"loot_chance": 35,
+		"riposte_damage": 250,
+		"riposte_pierce": 3,
+		"feedback_damage": 140,
+		"counter_damage": 140,
+		"counter_push": 48,
+		"guard_cut": 45,
+		"momentum_speed": 60,
+		"dash_refund": 1,
+		"guard_defense": 60,
+		"temp_gain": 25,
+		"shatter_bonus": 35,
+		"vortex_reach": 240,
+		"vortex_speed": 720,
+		"slow_duration": 1.8,
+		"slow_fraction": 0.65,
+		"crit_duration": 4,
+		"crit_bonus": 1,
+		"blast_radius": 132,
+		"wave_radius": 130,
+		"dash_exposure": 0.5,
+		"berserk_rate": 120,
+		"chamber_crit": 4,
+		"chamber_reduction": 75,
+		"ricochet_bonus": 5,
+		"bounce_bonus": 0.6,
+	}
+	for field in limits:
+		check(close(player.combat_stats.get(field), limits[field]), field + " reaches expected five-Mythic limit")
+	check(CombatStats.SYNERGIES.size() == 7, "Seven automatic synergies")
+	for key in CombatStats.SYNERGIES:
+		var pair: Array = CombatStats.SYNERGIES[key]
+		reset_player()
+		for id in pair:
+			var data: UpgradeData = manager.get_upgrade_by_id(id)
+			for i in 2:
+				grant(id, data.bonus_for(UpgradeData.Rarity.MYTHIC, 16))
+		check(not player.combat_stats.active(key), key + " inactive at 2+2")
+		grant(pair[0])
+		check(not player.combat_stats.active(key), key + " inactive at 3+2")
+		grant(pair[1])
+		check(player.combat_stats.active(key), key + " active at 3+3")
+		reset_player()
+		check(not player.combat_stats.active(key), key + " clears on reset")
+		for i in 3:
+			grant(pair[1])
+			if i < 2:
+				grant(pair[0])
+		check(not player.combat_stats.active(key), key + " inactive at 2+3")
 	manager.build_index = saved_class
 	manager.disabled_cards = exclusions
 	reset_player()
 	for id in ["kinetic_battery", "ricochet", "heavy_caliber", "shrapnel_rounds"]:
 		var card: UpgradeCardData = manager.build_card(manager.get_upgrade_by_id(id), player.upgrades)
-		check(card.bonus_amount == 1.0 + card.rarity * 0.5, "%s bonus matches rolled rarity" % id)
+		var small: bool = id in ["kinetic_battery", "ricochet"]
+		var base := 0.5 if small else 1.0
+		var step := 0.2 if small else 0.5
+		check(close(card.bonus_amount, base + card.rarity * step), "%s bonus matches rolled rarity" % id)
 		for rarity in UpgradeData.Rarity.values():
-			check(card.upgrade.bonus_for(rarity, manager.RARITY_MULTIPLIERS[rarity]) == 1.0 + rarity * 0.5, "%s rarity step %d" % [id, rarity])
+			check(close(card.upgrade.bonus_for(rarity, manager.RARITY_MULTIPLIERS[rarity]), base + rarity * step), "%s rarity step %d" % [id, rarity])
+
+func test_combinations() -> void:
+	reset_player()
+	player.reset_class_ability()
+	for id in ["riposte_capacitor", "overclocked_chamber", "volatile_mag", "quickdraw", "shatter_guard", "kinetic_battery"]:
+		for i in 3:
+			grant(id)
+	var data: WeaponStats = load("res://PerryParry/resources/weapons/Common/starter_pistol.tres").duplicate()
+	data.damage = 10
+	data.critical_chance = 0
+	data.critical_damage = 2
+	data.number_of_projectiles = 3
+	data.fire_pattern = WeaponStats.FirePattern.SHOTGUN
+	data.fire_sound = null
+	player.weapon_holder.update_weapon(data)
+	var gun = player.weapon_holder.get_weapon()
+	var caught := bullet_at(Vector2(30, 0))
+	player.deflect_projectile(caught)
+	caught.get_parried(player)
+	gun.current_ammo = 0
+	player.apply_parry_success_effects(caught, null)
+	check(player.riposte_ready and gun.battery_rounds > 0, "Catch banks charge and actual restored rounds")
+	var target := enemy_at(Vector2(200, 0), 500)
+	caught._damage_target(target)
+	check(close(target.shatter_timer, 2.6) and close(target.shatter_bonus, 0.18), "Reflection applies Shatter")
+	var threat := bullet_at(Vector2(50, 0))
+	var distant := bullet_at(Vector2(140, 0))
+	gun.current_ammo = 1
+	gun.fire_weapon(Vector2.RIGHT, player)
+	check(threat.is_queued_for_deletion() and not distant.is_queued_for_deletion(), "Flash Reload clears only nearby threats")
+	check(not player.riposte_ready and gun.is_reloading, "One trigger spends charge")
+	var pellets := 0
+	var valid := true
+	for shot in get_nodes_in_group("Projectiles"):
+		if shot.shooter != player or shot == caught:
+			continue
+		pellets += 1
+		valid = valid and shot.critical and shot.damage == 67 and shot.piercing_remaining >= 1 and shot.siphon
+		if pellets == 1:
+			var before: int = target.current_health
+			shot._damage_target(target)
+			check(before - target.current_health == roundi(roundi(shot.damage * 1.15) * 1.18), "Siphon applies only to marked targets")
+	check(pellets == 3 and valid, "All three last-round pellets inherit charge, pierce and guaranteed crit")
+	target.queue_free()
+	await clear_projectiles()
+	reset_player()
+	for id in ["bullet_vortex", "chronoshift", "ricochet", "parry_accuracy", "aegis_feedback", "shockwave", "slipstream_wake", "dash_strike"]:
+		for i in 3:
+			grant(id)
+	var incoming := bullet_at(Vector2(100, 0))
+	player.pull_vortex_projectiles(0.01)
+	check(incoming.slow_timer > 0, "Event Horizon slows before a catch")
+	player.is_perfect_parry = true
+	player.deflect_projectile(incoming)
+	incoming.get_parried(player)
+	check(incoming.prism and incoming.ricochet_remaining in [2, 3], "Prism adds one reflected bounce")
+	target = enemy_at(Vector2(125, 0), 500)
+	target.attack_warning.show()
+	player.health = 50
+	player.apply_parry_success_effects(incoming, target)
+	check(target.current_health == 434 and player.health == 54 and not target.attack_warning.visible, "Bastion combines both waves and rewards an interrupt")
+	target.position = Vector2(20, 0)
+	player.start_dash(Vector2.RIGHT)
+	player.tick_wakes(0.01)
+	player.process_dash_strike(Vector2.ZERO, Vector2(40, 0))
+	check(target.current_health == 380, "Tempest amplifies a hit inside the wake")
+	var plain := Node2D.new()
+	world.add_child(plain)
+	plain.add_to_group("Enemies")
+	plain.position = Vector2(10, 0)
+	player.process_dash_strike(Vector2.ZERO, Vector2(40, 0))
+	check(player._dash_targets.has(plain.get_instance_id()), "Tempest accepts enemies without wake_timer")
+	plain.free()
+	target.queue_free()
+	await clear_projectiles()
 
 func test_defenses() -> void:
 	reset_player()
@@ -222,22 +398,22 @@ func test_weapons() -> void:
 	player.health = 40
 	check(not player.combat_stats.is_berserking(player.health, player.max_health), "Berserker is inactive at exactly 40% health")
 	player.health = 39
-	check(close(weapon.get_fire_rate(), 7.5) and close(weapon.get_reload_time(), 1.0), "Berserker grants fire-rate and reload-speed bonuses below 40%")
+	check(close(weapon.get_fire_rate(), 6.9) and close(weapon.get_reload_time(), 1.5 / 1.4), "Berserker grants fire-rate and reload-speed bonuses below 40%")
 	check(player.combat_stats.is_berserking(player.health, player.max_health), "Berserker movement condition uses live health")
 	Input.action_press("Right")
 	player._physics_process(0.01)
 	Input.action_release("Right")
-	check(close(player.velocity.x, 243.0), "Berserker increases actual player movement speed by 35%")
+	check(close(player.velocity.x, 225.0), "Berserker increases actual player movement speed by 25%")
 	player.position = Vector2.ZERO
 	player.health = 100
 	check(close(weapon.get_fire_rate(), 6.0) and close(weapon.get_reload_time(), 1.5), "Healing removes Berserker without changing permanent stats")
 	grant("overclocked_chamber")
 	stats.critical_chance = 1.0
 	stats.critical_damage = 2.0
-	check(close(weapon.get_damage(true), 36.0) and close(weapon.get_damage(false), 24.0), "Overclock adds one critical multiplier only to the last round")
+	check(close(weapon.get_damage(true), 30.0) and close(weapon.get_damage(false), 24.0), "Overclock adds 0.5 critical multiplier only to the last round")
 	weapon.current_ammo = 1
 	weapon.fire_weapon(Vector2.RIGHT, player)
-	check(weapon.is_reloading and close(weapon.reload_timer.wait_time, 0.9), "Last round shortens the upcoming reload by 40%")
+	check(weapon.is_reloading and close(weapon.reload_timer.wait_time, 1.005), "Last round shortens the upcoming reload by 33%")
 	weapon.restore_ammo(2)
 	check(weapon.current_ammo == 2 and not weapon.is_reloading and weapon.reload_timer.is_stopped(), "Battery-style restoration cancels reload and makes restored rounds available")
 	weapon.restore_ammo(100)
@@ -290,7 +466,7 @@ func test_parries() -> void:
 	check(bullet.direction.is_equal_approx(Vector2.RIGHT) and close(bullet.speed, 350), "Focus Beam aims straight at rank 10 and boosts reflected speed")
 	check(absi(bullet.damage - 104) <= 1, "Reflection combines flat damage, Focus, perfect parry and the current combo (rounded 103.5 damage)")
 	check(bullet.piercing_remaining == 3 and bullet.ricochet_remaining == 2 and bullet.shrapnel_count == 3, "Reflected shots inherit piercing, ricochet and shrapnel")
-	check(player.health == 55 and weapon.current_ammo == 2 and player.get_crit_overload_bonus() == 0.5, "Parry grants heal, battery ammo and temporary critical chance")
+	check(player.health == 55 and weapon.current_ammo == 2 and player.get_crit_overload_bonus() == 0.25, "Parry grants heal, battery ammo and temporary critical chance")
 	check(not player.try_parry_projectile(bullet) and player.health == 55, "The same bullet cannot grant parry rewards twice")
 	await process_frame
 	var copies := 0
@@ -309,6 +485,7 @@ func test_parries() -> void:
 	check(close(player.get_parry_window(), 0.30) and player.get_current_cone_angle() > guard_before, "Window Extension adds time and guard coverage without changing Focus")
 	await clear_projectiles()
 	var boulder: Projectile = load("res://PerryParry/scenes/boulder.tscn").instantiate()
+	boulder.core = true
 	boulder.position = Vector2(40, 0)
 	world.add_child(boulder)
 	boulder.set_physics_process(false)
@@ -354,7 +531,7 @@ func test_hits() -> void:
 	var far_enemy := enemy_at(Vector2(950, 100), 100)
 	bullet = bullet_at(Vector2(20, 0), player)
 	player.apply_parry_success_effects(bullet, shooter)
-	check(shooter.current_health == 70 and clustered.current_health == 70 and far_enemy.current_health == 100, "Explosive Retaliation centers on the original shooter and respects its radius")
+	check(shooter.current_health == 80 and clustered.current_health == 80 and far_enemy.current_health == 100, "Explosive Retaliation centers on the original shooter and respects its radius")
 	shooter.queue_free()
 	clustered.queue_free()
 	far_enemy.queue_free()
@@ -384,15 +561,15 @@ func test_status_and_dash() -> void:
 	var hostile := bullet_at(Vector2(110, 0), enemy)
 	var friendly := bullet_at(Vector2(120, 0), player)
 	player.apply_parry_success_effects(hostile, enemy)
-	check(enemy.stun_timer == 1.5 and enemy.current_health == 88, "Shockwave damages and stuns nearby enemies for 1.5 seconds")
-	check(enemy.slow_timer == 0.5 and far_enemy.slow_timer == 0 and hostile.slow_timer == 0.5 and friendly.slow_timer == 0, "Chronoshift is local and only slows hostiles")
+	check(enemy.stun_timer == 1.5 and enemy.current_health == 90, "Shockwave damages and stuns nearby enemies for 1.5 seconds")
+	check(enemy.slow_timer == 0.25 and far_enemy.slow_timer == 0 and hostile.slow_timer == 0.25 and friendly.slow_timer == 0, "Chronoshift is local and only slows hostiles")
 	hostile.position = Vector2(300, 600)
 	hostile.direction = Vector2.RIGHT
 	hostile.speed = 100
 	hostile._physics_process(0.2)
-	check(close(hostile.position.x, 310) and hostile.speed == 100, "Chronoshift halves actual hostile projectile travel without mutating base speed")
+	check(close(hostile.position.x, 312) and hostile.speed == 100, "Chronoshift reduces actual hostile projectile travel without mutating base speed")
 	hostile._physics_process(0.4)
-	check(close(hostile.position.x, 335) and hostile.slow_timer == 0, "Projectile slow expires and restores full speed within a frame")
+	check(close(hostile.position.x, 350) and hostile.slow_timer == 0, "Projectile slow expires and restores full speed within a frame")
 	enemy.can_attack = true
 	enemy.fire_weapon()
 	check(enemy.can_attack, "Stunned enemies cannot fire or consume attack cooldown")
@@ -403,7 +580,7 @@ func test_status_and_dash() -> void:
 	enemy.can_attack = false
 	enemy.attack_cooldown_remaining = 1
 	enemy._physics_process(0.2)
-	check(close(enemy.attack_cooldown_remaining, 0.9), "Chronoshift halves enemy attack-cooldown progression")
+	check(close(enemy.attack_cooldown_remaining, 0.88), "Chronoshift slows enemy attack-cooldown progression")
 	enemy.queue_free()
 	far_enemy.queue_free()
 	await clear_projectiles()
@@ -416,14 +593,14 @@ func test_status_and_dash() -> void:
 	check(enemy in player.get_collision_exceptions(), "Dash Strike temporarily permits passing through enemies")
 	player.process_dash_strike(Vector2.ZERO, Vector2(80, 0))
 	player.process_dash_strike(Vector2.ZERO, Vector2(80, 0))
-	check(enemy.current_health == 85 and enemy.vulnerable_timer == 3.0, "Dash Strike hits each enemy once and applies 3-second vulnerability")
+	check(enemy.current_health == 88 and enemy.vulnerable_timer == 3.0, "Dash Strike hits each enemy once and applies 3-second vulnerability")
 	Effects.deal_damage(enemy, 10, player)
-	check(enemy.current_health == 72, "Vulnerability increases later damage by 30%")
+	check(enemy.current_health == 75, "Vulnerability increases later damage by 25%")
 	player.clear_dash_exceptions()
 	check(player.get_collision_exceptions().is_empty(), "Dash completion restores ordinary collision")
 	enemy._physics_process(3.1)
 	Effects.deal_damage(enemy, 10, player)
-	check(enemy.current_health == 62 and enemy.vulnerable_timer == 0, "Vulnerability expires without permanently changing defenses")
+	check(enemy.current_health == 65 and enemy.vulnerable_timer == 0, "Vulnerability expires without permanently changing defenses")
 	enemy.queue_free()
 	var barrier := wall_at(Vector2(50, 0), Vector2(16, 100))
 	await physics_frame
@@ -440,6 +617,8 @@ func test_status_and_dash() -> void:
 	world.add_child(boss)
 	boss.set_physics_process(false)
 	boss.apply_stun(1.5)
+	boss.apply_stun(2.5)
+	check(boss.stun_timer == 1.5, "Repeated stuns cannot lock the boss")
 	boss.throw_elapsed = 1.9
 	boss._physics_process(0.5)
 	check(close(boss.throw_elapsed, 1.9), "Boss special-attack timer also respects stun")
@@ -531,3 +710,41 @@ func test_swept_projectiles() -> void:
 	paused = false
 	await create_timer(0.3).timeout
 	check(not player.is_parrying, "The parry window resumes and expires after unpausing")
+
+func test_dense_projectiles() -> void:
+	reset_player()
+	var enemy := enemy_at(Vector2(-92, 300))
+	var original := bullet_at(Vector2(-2, 300), player)
+	var incoming := bullet_at(Vector2(-140, 300), enemy)
+	var second := bullet_at(Vector2(-130, 300), player)
+	await physics_frame
+	check(enemy.find_incoming_projectile() == original, "Dodge checks include exact range across negative grid cells in tree order")
+	original.position.x += 1
+	await physics_frame
+	check(enemy.find_incoming_projectile() == second, "Dodge grid refreshes and ignores hostile shots")
+	check(incoming.monitorable and not original.monitorable, "Only incoming shots need to trigger the parry area")
+	incoming.get_parried(player)
+	await physics_frame
+	check(enemy.find_incoming_projectile() == incoming, "Deflection changes dodge ownership")
+	await clear_projectiles()
+
+	# The center ray misses the 7 px body, but the edge of the shot overlaps.
+	var source := bullet_at(Vector2(-180, 300), player)
+	var fragment := source.make_copy(Vector2.RIGHT)
+	fragment.is_shrapnel = true
+	fragment.position = enemy.position + Vector2(2, 10)
+	fragment.damage = 10
+	fragment.piercing_remaining = 1
+	world.add_child(fragment)
+	fragment.set_physics_process(false)
+	await physics_frame
+	await physics_frame
+	fragment._physics_process(0.001)
+	check(enemy.current_health == 90 and fragment.piercing_remaining == 0, "Grazing overlap applies damage even if the center ray misses")
+	fragment._physics_process(0.001)
+	check(enemy.current_health == 90 and not fragment._finished, "Remaining inside a target does not spend another pierce")
+	enemy.take_damage(20, player)
+	enemy.take_damage(15, player)
+	check(enemy.current_health == 55, "Simultaneous hits share feedback, not damage")
+	enemy.queue_free()
+	await clear_projectiles()

@@ -19,11 +19,25 @@ func receive_damage(amount: int, source: Node) -> void:
 		return
 	var stats = source.get("combat_stats") if is_instance_valid(source) else null
 	var demolition: bool = stats != null and stats.has_demolitionist
-	var final_damage := amount * (3 if demolition else 1)
+	var final_damage: int = amount * (2 + stats.rank("demolitionist") if demolition else 1)
 	_demolition_xp = stats.demolition_xp if demolition and final_damage >= current_health else 0
 	take_damage(final_damage)
+	if _demolition_xp > 0:
+		var power := clampf((_demolition_xp - 15.0) / 160.0, 0, 1)
+		source.damage_nearby_enemies(global_position, 48 + 48 * power, roundi(15 + 30 * power), false, "Debris")
 
 func _ready() -> void:
+	var scene := get_tree().current_scene
+	if scene:
+		var key := scene.scene_file_path.get_file().get_basename()
+		if key in ["arena_room_1","arena_room_2","boss_arena"]:
+			var point := [global_position.x,global_position.y]
+			var spent: Array = UpgradeManager.arena_broken.get_or_add(key,[])
+			if spent.has(point):
+				is_broken = true
+				queue_free()
+				return
+			destroyed.connect(func(_wall): spent.append(point), CONNECT_ONE_SHOT)
 	current_health = max_health
 	add_to_group("DestructibleWalls")
 	update_frame()

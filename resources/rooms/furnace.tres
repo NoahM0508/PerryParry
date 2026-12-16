@@ -1,0 +1,14 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://PerryParry/scripts/dungeon_room_template.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+floors = Array[Rect2i]([Rect2i(-8,-7,17,15), Rect2i(-10,-2,21,5), Rect2i(-2,-8,5,17)])
+cover_cells = Array[Vector2i]([Vector2i(-5,-4), Vector2i(5,4), Vector2i(-5,4), Vector2i(5,-4), Vector2i(-2,-5), Vector2i(2,5)])
+breakable_cells = Array[Vector2i]([Vector2i(5,-5), Vector2i(-5,5), Vector2i(-6,-4), Vector2i(6,4)])
+spawn_cells = Array[Vector2i]([Vector2i(6,-2), Vector2i(-6,2), Vector2i(-4,-6), Vector2i(4,6)])
+landmark = "FURNACE"
+hazards = Array[Vector2i]([Vector2i(-4,-2), Vector2i(-3,-2), Vector2i(-2,-2), Vector2i(2,-4), Vector2i(2,-3), Vector2i(2,-2), Vector2i(4,2), Vector2i(3,2), Vector2i(2,2), Vector2i(-2,4), Vector2i(-2,3), Vector2i(-2,2)])
+plate = Vector2i(6,6)
+pools = Array[Rect2i]([])

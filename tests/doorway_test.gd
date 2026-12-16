@@ -6,7 +6,7 @@ func _run() -> void:
 	var scenario := arguments[0] if not arguments.is_empty() else "tier1"
 	if scenario == "shots":
 		await awareness_and_shots()
-		check(checks == 7, "All firing checks executed")
+		check(checks == 11, "All firing checks executed")
 	elif scenario in ["tier1", "tier2", "tier3", "tier10"]:
 		await doorway_group(scenario.trim_prefix("tier").to_int())
 		check(checks == 3, "All doorway checks executed")
@@ -42,6 +42,16 @@ func awareness_and_shots() -> void:
 	enemy.weapon.current_ammo = 8
 	enemy.can_attack = true
 	check(enemy.can_see_player(), "Allied bodies do not hide Perry from awareness")
+	var reinforcement := add_ally(Vector2(300, 192))
+	check(enemy.can_see_player() and reinforcement.can_see_player(), "New allies share awareness in the same tick")
+	ally.has_firing_position = true
+	ally.firing_position = Vector2(125, 255)
+	var occupied: PackedVector2Array = enemy._occupied_points()
+	check(not enemy.firing_position_is_free(ally.firing_position, occupied), "An ally reserves its destination")
+	check(not enemy.firing_position_is_free(ally.position, occupied), "An ally occupies its current position")
+	ally.has_firing_position = false
+	check(enemy.firing_position_is_free(ally.firing_position, enemy._occupied_points()), "Released positions are usable immediately")
+	reinforcement.free()
 	check(not enemy.has_clear_firing_line(), "An ally in the firing line blocks a shot")
 	enemy.fire_weapon()
 	check(enemy.weapon.current_ammo == 8 and enemy.can_attack, "Blocked shot spends neither ammunition nor attack cooldown")

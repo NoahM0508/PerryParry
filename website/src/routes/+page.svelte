@@ -5,6 +5,7 @@
   import Flower from '$lib/Flower.svelte';
   import Info from '$lib/Info.svelte';
   import Game from '$lib/Game.svelte';
+  import Feedback from '$lib/Feedback.svelte';
   import theme from '../../../assets/audio/music/Backgroundmusic.mp3';
   import perry from '../../../assets/Perry/1 Pink_Monster/Pink_Monster_Idle_4.png';
   import './site.css';
@@ -21,6 +22,7 @@
   let start;
   let launchTimer;
   let soundError = false;
+  let reporting = false;
 
   onMount(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -99,7 +101,7 @@
       <div class="scene">
         <h1><span class="sr-only">Perry Parry</span><Word word="PERRY"/><Word word="PARRY"/></h1>
         <div class="pot">
-          <Flower {paused} {launching} hidden={!visible || Boolean(page)}/>
+          <Flower {paused} {launching} hidden={!visible || Boolean(page) || reporting}/>
         </div>
       </div>
       <button class="start" bind:this={start} on:click={launch} disabled={launching}>
@@ -108,6 +110,7 @@
     </main>
     <footer>
       <button class="notes" on:click={() => page = 'Changelog'}>v0.5 <span>/</span> Changelog <ArrowUpRight size={14}/></button>
+      <Feedback openReport={() => { reporting = true; return 'Title screen'; }} closeReport={() => reporting = false}/>
       <div class="tools">
         <button class="icon" aria-label={paused ? 'Play animation' : 'Pause animation'} title={paused ? 'Play animation' : 'Pause animation'} on:click={() => paused = !paused}>
           {#if paused}<Play size={15} fill="currentColor"/>{:else}<Pause size={15} fill="currentColor"/>{/if}

@@ -38,6 +38,29 @@ func clear_room() -> void:
 	for enemy in get_nodes_in_group("Enemies"):
 		enemy.die()
 
+func buy_level(shop, pool: String, cost: int) -> void:
+	var coins = manager.coins
+	var level = player.parry_level if pool == "parry" else player.player_level
+	shop.choose(pool)
+	shop.choose(pool)
+	check(manager.coins == coins-cost and not shop.dialog.visible, "close before one " + pool + " purchase")
+	var screen = get_first_node_in_group("UpgradeScreen")
+	check(paused and screen != null and screen.pool_type == pool, "only the purchased upgrade opens")
+	if not screen:
+		return
+	for frame in range(120):
+		if screen.state == screen.State.CHOOSING:
+			break
+		await process_frame
+	check(screen.state == screen.State.CHOOSING, "upgrade accepts input")
+	screen.skip_upgrade()
+	for frame in range(120):
+		if not paused:
+			break
+		await process_frame
+	check(not paused and level + 1 == (player.parry_level if pool == "parry" else player.player_level), "one level and control resumes")
+	await process_frame
+
 func press(action: String) -> void:
 	var event := InputEventAction.new()
 	event.action = action
@@ -70,42 +93,71 @@ func run() -> void:
 	await capture("storefront")
 	press("E")
 	check(paused, "interact opens shop")
+	check(shop.choices.intro.has_focus(), "full health first visit focuses affordable reroll")
 	press("pause")
 	check(not paused, "cancel leaves shop")
 	await process_frame
 	player.health = 40
 	manager.coins = 0
 	shop.open()
+	check("short" in shop.choices.heal.text and shop.choices.heal.disabled, "unaffordable offer explains shortfall")
 	shop.choose("heal")
 	check(player.health == 40 and maze.run.sold.is_empty(), "no overdraft")
 	var item = shop.item
 	check(item.rarity == WeaponStats.Rarity.RARE, "seeded rare stock")
-	manager.coins = 34
+	manager.coins = 141
 	shop._update_offers()
+	shop.choices.item.grab_focus()
+	check(item.weapon_name in shop.comparison.text and "Equipped" in shop.comparison.text,"shop compares equipment on focus")
 	await capture("merchant")
 	var slots = player.weapon_inventory.slots
 	var original = slots.duplicate()
 	slots.fill(item)
 	shop.choose("item")
-	check(manager.coins == 34 and not maze.run.sold.has("item"), "full inventory spends nothing")
+	check(manager.coins == 141 and not maze.run.sold.has("item"), "full inventory spends nothing")
 	slots.assign(original)
 	shop.choices.heal.pressed.emit()
 	shop.choose("heal")
-	check(player.health == 70 and manager.coins == 28, "one heal")
+	check(player.health == 55 and manager.coins == 138, "one heal")
+	shop.choose("full")
+	check(player.health == player.max_health and manager.coins == 123, "full heal")
 	var before = manager.rerolls_remaining
+	shop.choose("intro")
+	shop.choose("intro")
+	check(manager.rerolls_remaining == before + 1 and manager.coins == 120, "one discounted reroll")
 	shop.choose("reroll")
-	check(manager.rerolls_remaining == before + 1 and manager.coins == 18, "one reroll")
+	check(manager.rerolls_remaining == before + 2 and manager.coins == 110, "one extra reroll")
+	var base_hp = player.max_health
+	shop.choose("hp")
+	shop.choose("hp")
+	player.rebuild_stats()
+	check(player.max_health == base_hp + 10 and manager.coins == 75, "one persistent capacity purchase")
+	player.current_xp = 7
+	player.current_parry_xp = 1
+	await buy_level(shop, "player", 30)
+	shop.open()
+	await buy_level(shop, "parry", 25)
+	check(player.current_xp == 7 and player.current_parry_xp == 1, "paid levels preserve XP")
+	shop.open()
 	shop.choose("item")
 	check(not paused and shop.spent() and manager.coins == 0 and slots.has(item), "purchase and sold out")
 	var ember = await enter("ember")
 	clear_room()
+	player.max_health = 20
 	player.health = 20
 	ember.open()
 	ember.choose("power")
 	check(player.health == 20 and not ember.spent(), "no lethal pact")
+	player.combat_stats.max_health_multiplier = 0.7
+	player.max_health = 14
+	check(not ember._reason("power").is_empty(),"Glass Cannon pact respects effective HP")
+	player.max_health = 21
+	check(ember._reason("power").is_empty() and ember._pact_cost() == 14,"scaled cost on safe pact")
+	player.combat_stats.max_health_multiplier = 1.0
 	ember.close_menu()
 	await process_frame
-	player.health = 60
+	player.max_health = base_hp + 10
+	player.health = 9
 	var stats = player.combat_stats
 	var damage = stats.damage_multiplier
 	var armor = stats.armor_rating
@@ -114,7 +166,7 @@ func run() -> void:
 	await capture("shrine")
 	ember.choose("power")
 	ember.choose("mend")
-	check(player.health == 40 and not paused and ember.spent(), "only one pact")
+	check(player.health == 9 and player.max_health == base_hp - 10 and not paused and ember.spent(), "one pact reduces only capacity at low HP")
 	var stone = await enter("stone")
 	clear_room()
 	stone.open()
@@ -163,12 +215,14 @@ func run() -> void:
 	player.set_physics_process(false)
 	check(maze.encounters == layout and manager.coins == wallet and player.weapon_inventory.slots.has(item), "persistent wallet, layout, purchases")
 	check(player.combat_stats.armor_rating == armor+4 and is_equal_approx(player.combat_stats.damage_multiplier,damage*1.2), "pacts persist")
+	check(player.max_health == base_hp - 10, "merchant capacity and ember cost persist")
 	shop = await enter("merchant")
 	check(shop.spent() and shop.item == item and not shop.guarded, "shop stays sold out")
 	for kind in ["warden","tempest"]:
 		await enter(kind)
 		check(not get_nodes_in_group("Enemies").any(func(enemy): return not enemy.elite.is_empty()), "elite stays dead")
 	manager.reset_run_state()
+	check(manager.purchased_hp == 0, "purchased capacity resets")
 	check(manager.coins == 0 and manager.dungeon.is_empty(), "fresh economy")
 	print("Encounter failures: ", failures)
 	if failures:

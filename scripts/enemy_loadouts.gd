@@ -4,9 +4,9 @@ extends RefCounted
 # entire rarity, even if another pool is unavailable.
 const WEIGHTS := [
 	# Common, Uncommon, Rare, Epic, Legendary, Mythic
-	[500, 250, 150,  70,  25,   5],
-	[400, 310, 175,  80,  30,   5],
-	[300, 350, 210,  95,  38,   7],
+	[650, 270,  80,   0,   0,   0],
+	[480, 320, 160,  40,   0,   0],
+	[350, 350, 210,  90,   0,   0],
 	[200, 370, 255, 115,  50,  10],
 	[100, 370, 300, 145,  70,  15],
 	[  0, 350, 350, 185,  90,  25],
@@ -48,7 +48,7 @@ static func build_pools(catalog: Array) -> Dictionary:
 
 static var pools := build_pools(CATALOG)
 
-static func pick(tier: int) -> WeaponStats:
+static func pick(tier: int, rng: RandomNumberGenerator = null) -> WeaponStats:
 	var weights: Array = WEIGHTS[clampi(tier, 1, WEIGHTS.size()) - 1]
 	var total := 0
 	for rarity in pools:
@@ -56,11 +56,12 @@ static func pick(tier: int) -> WeaponStats:
 	if total == 0:
 		push_error("No eligible equipment for enemy difficulty %d" % tier)
 		return null
-	return resolve(weights, pools, randi_range(0, total - 1))
+	return resolve(weights, pools, rng.randi_range(0,total-1) if rng else randi_range(0,total-1), rng)
 
-static func resolve(weights: Array, available: Dictionary, roll: int) -> WeaponStats:
+static func resolve(weights: Array, available: Dictionary, roll: int, rng: RandomNumberGenerator = null) -> WeaponStats:
 	for rarity in available:
 		roll -= weights[rarity]
 		if roll < 0:
+			if rng: return available[rarity][rng.randi_range(0,available[rarity].size()-1)]
 			return available[rarity].pick_random()
 	return null

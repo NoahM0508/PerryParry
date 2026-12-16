@@ -18,6 +18,7 @@ var state: State = State.CLOSED
 var player_upgrades: PlayerUpgrades
 var selected_card_data: UpgradeCardData = null
 var offered_cards: Array[UpgradeCardData] = []
+var shown_ids := {}
 var pool_type: String = "player"
 var _previous_pause: bool = false
 
@@ -36,6 +37,7 @@ func open_upgrade_screen(upgrades: PlayerUpgrades, requested_pool: String = "pla
 		return
 	player_upgrades = upgrades
 	pool_type = requested_pool
+	shown_ids.clear()
 	_previous_pause = get_tree().paused
 	get_tree().paused = true
 	state = State.OPENING
@@ -57,6 +59,7 @@ func _display_cards(cards: Array[UpgradeCardData]) -> void:
 		card_container.remove_child(child)
 		child.queue_free()
 	for card_data in cards:
+		shown_ids[card_data.upgrade.id] = true
 		var card = CARD_SCENE.instantiate()
 		card_container.add_child(card)
 		card.setup(card_data)
@@ -98,7 +101,7 @@ func confirm_upgrade() -> void:
 func reroll_cards() -> void:
 	if state != State.CHOOSING or offered_cards.is_empty():
 		return
-	var cards := UpgradeManager.reroll_cards(player_upgrades, pool_type, offered_cards)
+	var cards := UpgradeManager.reroll_cards(player_upgrades, pool_type, offered_cards, shown_ids)
 	if cards.is_empty():
 		return
 	_display_cards(cards)
@@ -138,16 +141,9 @@ func _input(event: InputEvent) -> void:
 		return
 	var focus := get_viewport().gui_get_focus_owner()
 	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
-		if not offered_cards.is_empty():
-			var index := offered_cards.find(selected_card_data)
-			if index < 0:
-				index = 0 if event.is_action_pressed("ui_right") else offered_cards.size() - 1
-			else:
-				index = wrapi(index + (1 if event.is_action_pressed("ui_right") else -1), 0, offered_cards.size())
-			select_card(offered_cards[index])
-			card_container.get_child(index).click_button.grab_focus()
+		_move_horizontal(focus, 1 if event.is_action_pressed("ui_right") else -1)
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_accept") or _default_space_shortcut(event):
+	elif event.is_action_pressed("ui_accept"):
 		if focus == reroll_button:
 			reroll_cards()
 			get_viewport().set_input_as_handled()
@@ -164,9 +160,23 @@ func _input(event: InputEvent) -> void:
 		confirm_upgrade()
 		get_viewport().set_input_as_handled()
 
-func _default_space_shortcut(event: InputEvent) -> bool:
-	# Space is a contextual upgrade shortcut, not a second global Confirm key.
-	return event is InputEventKey and event.pressed and (event.keycode == KEY_SPACE or event.physical_keycode == KEY_SPACE) and not SettingsManager.bindings.has("ui_accept") and event.is_action_pressed("Space")
+func _move_horizontal(focus: Control, step: int) -> void:
+	var actions := [reroll_button, confirm_button, skip_button]
+	if focus in actions:
+		var index := actions.find(focus)
+		for i in actions.size():
+			index = wrapi(index + step, 0, actions.size())
+			if not actions[index].disabled:
+				actions[index].grab_focus()
+				return
+		return
+	for card in card_container.get_children():
+		if focus == card.click_button:
+			var index := wrapi(card.get_index() + step, 0, offered_cards.size())
+			select_card(offered_cards[index])
+			card_container.get_child(index).click_button.grab_focus()
+			return
+	_focus_first_card()
 
 func _exit_tree() -> void:
 	if state != State.CLOSED:

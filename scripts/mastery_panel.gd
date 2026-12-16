@@ -122,7 +122,8 @@ func _button(parent: Control, title: String, icon: Texture2D, width: int) -> But
 	return b
 
 func _lock(button: Button) -> void:
-	button.modulate = Color("d5d2df")
+	button.modulate = Color("b9b2cf")
+	button.add_theme_constant_override("h_separation",4)
 	var lock := TextureRect.new()
 	lock.texture = preload("res://PerryParry/assets/UI/SimplePixelArtUIpack/Artwork/Gray/icons/locked.png")
 	lock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -187,6 +188,7 @@ func _refresh() -> void:
 	var equipped: String = UpgradeManager.looks.get(hero, "default")
 	for key in looks:
 		Style.action(looks[key], key == equipped)
+		looks[key].add_theme_font_size_override("font_size",16)
 	for alternate in starters:
 		Style.action(starters[alternate], alternate == UpgradeManager.alternate_starters.get(hero, false))
 	_portrait(equipped)

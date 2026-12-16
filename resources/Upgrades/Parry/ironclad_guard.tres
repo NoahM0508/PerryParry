@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://PerryParry/scripts/UpgradeData.gd" id="1"]
+[ext_resource type="Texture2D" path="res://PerryParry/assets/Icons/armor.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "ironclad_guard"
+title = "Ironclad Guard"
+description = "Reduce incoming damage while guarding. Parries bank up to 25 temporary shield."
+type = 1
+icon = ExtResource("2")
+max_level = 5
+repeatable = true
+increase_amount = 10
+rarity_step = 2
+bonus_suffix = "% guard protection"
+stat_name = "ironclad_guard"

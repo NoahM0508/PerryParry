@@ -7,6 +7,8 @@ var waiting := ""
 var previous := {}
 @onready var rollback := Timer.new()
 var origin: Control
+var bindings_tab := false
+var binding_buttons := {}
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
@@ -14,11 +16,15 @@ func _ready() -> void:
 	var curtain := ColorRect.new()
 	curtain.color = Color("100e1afc")
 	add_child(curtain)
+	Style.theme_for(curtain)
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	curtain.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.add_child(content)
+	var frame := PanelContainer.new()
+	Style.plate(frame,16)
+	center.add_child(frame)
+	frame.add_child(content)
 	content.add_theme_constant_override("separation", 12)
 	rollback.one_shot = true
 	rollback.ignore_time_scale = true
@@ -71,12 +77,18 @@ func _build() -> void:
 	var title := _label(content, "SETTINGS", Color("ffda86"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 34)
+	var tabs := HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_child(tabs)
+	var general := _button(tabs,"Audio & Display",_select_tab.bind(false),not bindings_tab)
+	var controls := _button(tabs,"Controls",_select_tab.bind(true),bindings_tab)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 42)
 	content.add_child(columns)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 4)
 	columns.add_child(left)
+	left.visible = not bindings_tab
 	_label(left, "AUDIO & WORLD", Color("91ecd3"))
 	for key in ["Master","Music","SFX","Zoom","GUI","Shake","Lighting"]:
 		var row := _row(left, {"Zoom":"Camera zoom","GUI":"HUD scale","Shake":"Screen shake"}.get(key, key))
@@ -103,9 +115,11 @@ func _build() -> void:
 	_choices(left, "FPS", ["Unlimited","60","90","120","144","165","240"])
 	var right := VBoxContainer.new()
 	columns.add_child(right)
+	right.visible = bindings_tab
+	binding_buttons.clear()
 	_label(right, "CONTROLS", Color("91ecd3"))
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 8)
 	right.add_child(grid)
@@ -115,16 +129,23 @@ func _build() -> void:
 		_label(item, SettingsManager.ACTIONS[action])
 		var key_name := _binding_label(action)
 		var b := _button(item, key_name, _listen.bind(action))
+		binding_buttons[action] = b
 		b.clip_text = true
 		b.tooltip_text = key_name
 		b.custom_minimum_size.y = 30
-	message = _label(content, "", Color("ffdb89"))
+	message = _label(content, "Select a binding to change it" if bindings_tab else "", Color("ffdb89"))
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var footer := HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_child(footer)
-	_button(footer, "Reset defaults", _reset)
-	_button(footer, "Apply & back", _apply, true).grab_focus()
+	Style.action(_button(footer, "Reset defaults", _reset),false,true)
+	_button(footer, "Apply & back", _apply, true)
+	(controls if bindings_tab else general).grab_focus()
+
+func _select_tab(bindings: bool) -> void:
+	if bindings_tab != bindings:
+		bindings_tab = bindings
+		_build()
 
 func _row(parent: Node, caption: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -136,6 +157,8 @@ func _choices(parent: Node, key: String, items: Array) -> void:
 	var row := _row(parent, key)
 	var menu := OptionButton.new()
 	Style.action(menu, false)
+	menu.get_popup().add_theme_stylebox_override("panel",Style.box(Style.PANEL,Color.WHITE))
+	menu.get_popup().add_theme_font_override("font",Style.FONT)
 	menu.add_theme_icon_override("arrow", preload("res://PerryParry/assets/UI/TinyPixelUI_Free/PNG/1x/icons/arrow_down.png"))
 	for item in items:
 		menu.add_item(item)
@@ -149,6 +172,8 @@ func _choices(parent: Node, key: String, items: Array) -> void:
 
 func _listen(action: String) -> void:
 	waiting = action
+	binding_buttons[action].text = "Press a key..."
+	Style.action(binding_buttons[action],true)
 	message.text = "Binding " + SettingsManager.ACTIONS[action] + "   /   Esc cancels"
 
 func _input(event: InputEvent) -> void:
@@ -160,8 +185,10 @@ func _input(event: InputEvent) -> void:
 			return
 		get_viewport().set_input_as_handled()
 		var conflict := "" if cancel else SettingsManager.bind(waiting, event)
+		var edited := waiting
 		waiting = ""
 		_build()
+		binding_buttons[edited].grab_focus()
 		if not conflict.is_empty():
 			message.text = "Already bound to " + conflict
 	elif cancel or event.is_action_pressed("pause"):

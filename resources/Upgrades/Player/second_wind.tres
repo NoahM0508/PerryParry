@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://PerryParry/scripts/UpgradeData.gd" id="1"]
+[ext_resource type="Texture2D" path="res://PerryParry/assets/Icons/Evasion.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "second_wind"
+title = "Second Wind"
+description = "Dash more often and take less damage for 0.8s after dashing."
+type = 0
+icon = ExtResource("2")
+max_level = 5
+repeatable = true
+increase_amount = 6
+rarity_step = 1.2
+bonus_suffix = "% dash cooldown cut"
+stat_name = "second_wind"

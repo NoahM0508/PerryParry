@@ -31,6 +31,7 @@ func _run() -> void:
 	var original_player: Array[UpgradeData] = manager.player_upgrades.duplicate()
 	var original_parry: Array[UpgradeData] = manager.parry_upgrades.duplicate()
 	var original_core: Array[UpgradeData] = manager.core_upgrades.duplicate()
+	test_live_parry_deck()
 	test_decks()
 	await test_screen()
 	await test_empty_deck()
@@ -44,6 +45,33 @@ func _run() -> void:
 	await process_frame
 	print("Upgrade tests finished: %d failure(s), %d checks" % [failures, checks])
 	quit(1 if failures else 0)
+
+func test_live_parry_deck() -> void:
+	var upgrades := PlayerUpgrades.new()
+	var parry := UpgradeData.UpgradeType.PARRY
+	var ids := ["bullet_vortex", "chronoshift"]
+	var available: Array = manager.get_candidate_pool(parry, upgrades)
+	var count: int = available.size() + manager.get_candidate_pool(UpgradeData.UpgradeType.CORE, upgrades).size()
+	var shown := {}
+	var hand: Array[UpgradeCardData] = manager.generate_parry_cards(upgrades)
+	manager.rerolls_remaining = 11
+	for i in ceili(count / 3.0):
+		if i > 0:
+			hand = manager.reroll_cards(upgrades, "parry", hand, shown)
+		for card in hand:
+			shown[card.upgrade.id] = card
+	check(shown.size() == count, "Rerolls cover the eligible parry deck")
+	for id in ids:
+		check(shown.has(id) and manager.apply_card(shown[id], upgrades), id + " available in parry deck")
+	var eligible: Array = manager.remove_maxed(manager.get_candidate_pool(parry, upgrades), upgrades)
+	for id in ids:
+		var data: UpgradeData = manager.get_upgrade_by_id(id)
+		check(data in eligible and data.max_level == 5, id + " can be upgraded again")
+		for i in range(4):
+			check(manager.apply_card(manager.build_card(data, upgrades), upgrades), id + " gains rank")
+		check(not manager.apply_card(manager.build_card(data, upgrades), upgrades), id + " stops at rank five")
+		check(manager.get_upgrade_by_id(id) in manager.get_candidate_pool(parry, PlayerUpgrades.new()), id + " returns next run")
+	manager.reset_run_state()
 
 func make_upgrade(id: String, type: UpgradeData.UpgradeType = UpgradeData.UpgradeType.PLAYER) -> UpgradeData:
 	var upgrade := UpgradeData.new()
@@ -140,10 +168,30 @@ func test_screen() -> void:
 	check(screen.state == screen.State.OPENING, "Opening blocks accidental confirmation and skip")
 	await wait_choosing(screen)
 	check(paused and screen.selected_card_data == null and screen.confirm_button.disabled, "Screen opens paused without a selection")
+	for i in 6:
+		key(KEY_SPACE)
+	check(screen.state == screen.State.CHOOSING and screen.selected_card_data == null, "Mashing parry cannot select or accept a reward")
+	key(KEY_DOWN)
+	check(screen.reroll_button.has_focus(), "Down enters the action row")
+	key(KEY_RIGHT)
+	check(screen.skip_button.has_focus() and screen.selected_card_data == null, "Right skips disabled Confirm without selecting a card")
+	key(KEY_SPACE)
+	check(screen.state == screen.State.CHOOSING, "Parry cannot activate Skip")
+	key(KEY_LEFT)
+	check(screen.reroll_button.has_focus(), "Left stays on the action row")
+	key(KEY_SPACE)
+	check(manager.rerolls_remaining == 1, "Parry cannot spend a reroll")
+	key(KEY_UP)
+	check(screen.card_container.get_child(0).click_button.has_focus(), "Up returns to the first card")
 	var first: UpgradeCardData = screen.offered_cards[0]
 	screen.card_container.get_child(0).click_button.pressed.emit()
 	check(screen.selected_card_data == first and upgrades.player_levels.is_empty(), "Click selects without granting an upgrade")
 	check(screen.card_container.get_child(0).is_selected and screen.card_container.get_child(1).modulate.r < 1.0, "Selection highlights one card and dims the others")
+	key(KEY_DOWN)
+	key(KEY_RIGHT)
+	check(screen.confirm_button.has_focus() and screen.selected_card_data == first, "Enabled Confirm receives focus without changing selection")
+	key(KEY_LEFT)
+	key(KEY_UP)
 	key(KEY_RIGHT)
 	check(screen.selected_card_data == screen.offered_cards[1], "Keyboard navigation changes selection")
 	var pad := InputEventJoypadButton.new()
@@ -163,19 +211,22 @@ func test_screen() -> void:
 	check(screen.selected_card_data == null, "An old offer cannot be selected after reroll")
 	key(KEY_ENTER)
 	check(screen.selected_card_data != null and upgrades.player_levels.is_empty(), "First accept selects the focused card")
-	key(KEY_SPACE, true)
+	key(KEY_ENTER, true)
 	check(screen.state == screen.State.CHOOSING, "Held-key echo cannot confirm")
 	if "capture" in OS.get_cmdline_user_args():
 		await process_frame
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(OS.get_temp_dir().path_join("perry-upgrade-selection.png"))
 	var chosen: UpgradeCardData = screen.selected_card_data
+	key(KEY_SPACE, true)
 	key(KEY_SPACE)
-	check(screen.state == screen.State.CLOSING, "Default Space shortcut starts confirmation")
+	check(screen.state == screen.State.CHOOSING and upgrades.player_levels.is_empty(), "Parry cannot confirm even after deliberate selection")
+	key(KEY_ENTER)
+	check(screen.state == screen.State.CLOSING, "Default Confirm starts confirmation")
 	screen.confirm_upgrade()
 	screen.skip_upgrade()
 	await screen.upgrade_finished
-	check(completed == 1 and upgrades.get_upgrade_level(chosen.upgrade.id, chosen.upgrade.type) == 1, "Space confirms once; repeated confirm/skip cannot double-apply")
+	check(completed == 1 and upgrades.get_upgrade_level(chosen.upgrade.id, chosen.upgrade.type) == 1, "Enter confirms once; repeated confirm/skip cannot double-apply")
 	check(not paused and not screen.visible, "Standalone completion restores pause and hides screen")
 	screen.queue_free()
 	await process_frame

@@ -13,15 +13,25 @@ var owner_character
 
 func initialize(character) -> void:
 	owner_character = character
+	inventory.before_swap.connect(_store_active_runtime)
 	inventory.equipped_weapon_changed.connect(_on_equipped_weapon_changed)
 	_on_equipped_weapon_changed() # Instantly spawn starting weapon
 
-func _on_equipped_weapon_changed() -> void:
-	var stats = inventory.slots[inventory.equipped_slot]
-	update_weapon(stats)
+func _store_active_runtime() -> void:
+	if current_weapon:
+		inventory.runtime_states[inventory.equipped_slot] = current_weapon.snapshot_runtime()
 
-func update_weapon(stats: Resource) -> void:
+func snapshot_runtime() -> Array:
+	_store_active_runtime()
+	return inventory.runtime_states.duplicate(true)
+
+func _on_equipped_weapon_changed() -> void:
+	var slot := inventory.equipped_slot
+	update_weapon(inventory.slots[slot], inventory.runtime_states[slot])
+
+func update_weapon(stats: Resource, runtime: Dictionary = {}) -> void:
 	for child in get_children():
+		remove_child(child)
 		child.queue_free()
 	current_weapon = null
 
@@ -34,6 +44,7 @@ func update_weapon(stats: Resource) -> void:
 		current_weapon.stats = stats 
 		current_weapon.wielder = owner_character
 		add_child(current_weapon)
+		current_weapon.restore_runtime(runtime)
 		
 		current_weapon.position = Vector2.ZERO
 		current_weapon.rotation = 0

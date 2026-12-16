@@ -11,6 +11,52 @@ func check(ok: bool, message: String) -> void:
 		printerr("FAIL: ", message)
 		failures += 1
 
+func check_rewards(maze, manager, player, vault) -> void:
+	var expected := [[60,20,10,10],[40,30,20,10],[25,30,35,10]]
+	for depth in range(3):
+		var counts := [0,0,0,0]
+		for roll in range(100):
+			counts[vault._weighted_index(vault.VAULT_WEIGHTS[depth], roll)] += 1
+		check(counts == expected[depth], "vault reward distribution %d" % (depth+1))
+	# Exercise each non-equipment reward through the real open-once path.
+	for kind in [vault.Reward.PLAYER, vault.Reward.PARRY, vault.Reward.PURSE]:
+		var chest = maze.Treasure.instantiate()
+		chest.premium = true
+		chest.grants_item = true
+		var rng := RandomNumberGenerator.new()
+		for i in range(1000):
+			chest.room_id = Vector2i(-1, i)
+			rng.seed = hash([manager.dungeon.seed, chest.room_id, "vault"])
+			if vault._weighted_index(expected[0], rng.randi_range(0,99)) == kind:
+				break
+		maze.add_child(chest)
+		var coins = manager.coins
+		var rerolls = manager.rerolls_remaining
+		var level = player.player_level
+		var parry = player.parry_level
+		chest._open(player)
+		chest._open(player)
+		if kind == vault.Reward.PURSE:
+			check(manager.coins == coins+10 and manager.rerolls_remaining == rerolls+2, "one purse")
+			continue
+		var is_parry: bool = kind == vault.Reward.PARRY
+		check(player.player_level == level + int(not is_parry) and player.parry_level == parry + int(is_parry), "exactly one vault level")
+		var screen = get_first_node_in_group("UpgradeScreen")
+		check(screen != null and paused, "vault level opens upgrade")
+		if not screen:
+			return
+		for frame in range(120):
+			if screen.state == screen.State.CHOOSING:
+				break
+			await process_frame
+		screen.skip_upgrade()
+		for frame in range(120):
+			if not paused:
+				break
+			await process_frame
+		check(not paused, "no duplicate level or stuck pause")
+		await process_frame
+
 func capture(label: String) -> void:
 	if "capture" in OS.get_cmdline_user_args():
 		for i in range(4):
@@ -55,6 +101,7 @@ func run() -> void:
 	await process_frame
 	check(get_nodes_in_group("FloorWeapons").size() == 1, "secret grants loot once")
 	check(get_first_node_in_group("FloorWeapons").stats.rarity >= WeaponStats.Rarity.RARE, "premium rarity")
+	await check_rewards(maze, manager, player, reward)
 	var pos = maze.guarded_chests.keys()[0]
 	var chest = maze.guarded_chests[pos]
 	player.position = chest.position + Vector2.DOWN * 64
@@ -69,10 +116,11 @@ func run() -> void:
 	await capture("guards")
 	for enemy in get_nodes_in_group("Enemies"):
 		enemy.die()
-	check(not chest.guarded, "last defender opens chest")
+	check(not chest.guarded and not chest.is_vault, "last defender opens ordinary premium chest")
 	chest._open(player)
 	await process_frame
 	check(maze.run.opened.has(pos), "guard reward collected")
+	check(get_nodes_in_group("FloorWeapons").size() == 2, "guarded premium chest still drops a weapon")
 	change_scene_to_file("res://PerryParry/scenes/generated_dungeon.tscn")
 	await scene_changed
 	maze = current_scene

@@ -34,9 +34,12 @@ var boss_room := false
 var finale := false
 var finale_roster: Array[int] = []
 const BOSS := preload("res://PerryParry/scenes/boss_enemy.tscn")
+const Site := preload("res://PerryParry/scripts/dungeon_site.gd")
+const XP_SHARD := preload("res://PerryParry/scripts/xp_shard.gd")
 
 var spawn_timer: Timer
 var overtime_timer: Timer
+var events := preload("res://PerryParry/scripts/overtime_events.gd").new()
 @onready var spawn_points_node: Node = get_node_or_null(spawn_points_path)
 
 func _ready() -> void:
@@ -65,7 +68,7 @@ func _ready() -> void:
 		add_child(backdrop)
 
 	spawn_timer = Timer.new()
-	spawn_timer.one_shot = false
+	spawn_timer.one_shot = true
 	spawn_timer.wait_time = max(0.2, spawn_interval)
 	spawn_timer.timeout.connect(_on_spawn_timer_timeout)
 	add_child(spawn_timer)
@@ -78,10 +81,23 @@ func _ready() -> void:
 
 	if not auto_start:
 		return
+	if UpgradeManager.saves.resume_scene == path:
+		UpgradeManager.saves.resume_scene = ""
+		arena_completed = true
+		_restore_clear.call_deferred()
+		return
 	lock_exit_door()
 
 	await get_tree().create_timer(1.0, false).timeout
 	start_wave(0)
+
+func _restore_clear() -> void:
+	_open_shop()
+	unlock_exit_door()
+	var player = get_tree().get_first_node_in_group("Player")
+	player.global_position = get_node(exit_door_path).global_position + Vector2(128,80)
+	if boss_room:
+		player.hud.on_boss_defeated(false)
 
 func lock_exit_door() -> void:
 	var door = get_node_or_null(exit_door_path)
@@ -107,19 +123,41 @@ func start_wave(wave_index: int) -> void:
 		return
 
 	current_wave_index = wave_index
-	if wave_enemy_counts.size() > 1:
-		var tier := UpgradeManager.get_current_ai_level()
-		spawn_timer.wait_time = maxf(0.2, spawn_interval * (1.0 - 0.04 * (tier - 1)))
 	enemies_spawned_in_wave = 0
 	active_wave_enemies.clear()
 	is_spawning = true
 	wave_started.emit(current_wave_index + 1, wave_enemy_counts.size())
 	print("--- STARTING WAVE ", current_wave_index + 1, "/", wave_enemy_counts.size(), " (Target: ", wave_enemy_counts[current_wave_index], " enemies) ---")
-	spawn_timer.start()
+	spawn_timer.start(maxf(0.2, spawn_interval))
+
+func squad_cap() -> int:
+	return 4 + floori((UpgradeManager.difficulty_tier() - 1) / 4.0)
+
+func _alive_count() -> int:
+	var count := 0
+	for enemy in active_wave_enemies:
+		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion() and enemy.current_state != enemy.State.DEAD:
+			count += 1
+	return count
+
+func _spawn_delay(alive: int) -> float:
+	var normal := spawn_interval * (1.0 - 0.02 * (UpgradeManager.difficulty_tier() - 1))
+	if alive == 0:
+		return 0.14
+	if alive == 1:
+		return maxf(0.3, normal * 0.5)
+	if alive >= squad_cap() - 1:
+		return normal * 1.5
+	return normal
 
 func _on_spawn_timer_timeout() -> void:
-	if current_wave_index >= wave_enemy_counts.size():
+	var player = get_tree().get_first_node_in_group("Player")
+	if not is_spawning or not player or player.health <= 0 or current_wave_index >= wave_enemy_counts.size():
 		spawn_timer.stop()
+		return
+	var alive := _alive_count()
+	if not boss_room and alive >= squad_cap():
+		spawn_timer.start(0.25)
 		return
 
 	var target_count: int = wave_enemy_counts[current_wave_index]
@@ -132,31 +170,36 @@ func _on_spawn_timer_timeout() -> void:
 		is_spawning = false
 		spawn_timer.stop()
 		print("RunDirector: All ", target_count, " enemies spawned for Wave ", current_wave_index + 1)
+	else:
+		spawn_timer.start(_spawn_delay(alive + 1))
 
-func spawn_single_enemy(at_marker: Node2D = null, trial_boss := -1) -> void:
+func spawn_single_enemy(at_marker: Node2D = null, trial_boss := -1, forced_role := -1, elite := ""):
 	var scene_to_spawn = BOSS if trial_boss >= 0 else enemy_scene
 	if scene_to_spawn == null:
 		scene_to_spawn = load("res://PerryParry/scenes/Enemy.tscn")
 	if scene_to_spawn == null:
 		printerr("RunDirector Error: Could not load enemy scene!")
-		return
+		return null
 
 	var instance = scene_to_spawn.instantiate()
 	if instance is BossEnemy:
 		instance.kind = trial_boss if trial_boss >= 0 else UpgradeManager.depth - 1
 		instance.trial = trial_boss >= 0
+		instance.overtime_spawn = is_overtime_active
 		instance.throw_elapsed = -0.47 * active_wave_enemies.size()
 	if instance.has_node("Weapon") and "role" in instance:
 		instance.overtime_spawn = is_overtime_active
-		instance.role = instance.Roles.select(enemies_spawned_in_wave + current_wave_index, UpgradeManager.depth)
+		instance.elite = elite
+		instance.role = forced_role if forced_role >= 0 else instance.Roles.select(enemies_spawned_in_wave + current_wave_index, UpgradeManager.depth)
 	var points = get_spawn_points()
-	var offset := Vector2(randf_range(-20.0, 20.0), randf_range(-20.0, 20.0))
+	var rng := UpgradeManager.rules.stream("spawns")
+	var offset := Vector2(UpgradeManager.rules.roll("spawns"),UpgradeManager.rules.roll("spawns")) * 40.0 - Vector2(20,20)
 	if at_marker:
 		instance.global_position = at_marker.global_position
 	elif boss_room and not is_overtime_active:
 		instance.global_position = points[0].global_position
 	elif points.size() > 0:
-		var pt = points[randi() % points.size()]
+		var pt = points[(rng.randi() if rng else randi()) % points.size()]
 		instance.global_position = pt.global_position + offset
 	else:
 		instance.global_position = Vector2(500, 300) + offset
@@ -170,6 +213,7 @@ func spawn_single_enemy(at_marker: Node2D = null, trial_boss := -1) -> void:
 
 	if instance.has_method("change_state") and "State" in instance:
 		instance.call_deferred("change_state", instance.State.CHASE)
+	return instance
 
 func get_spawn_points() -> Array[Node2D]:
 	var points: Array[Node2D] = []
@@ -182,22 +226,44 @@ func get_spawn_points() -> Array[Node2D]:
 				points.append(child)
 	return points
 
-func _process(_delta: float) -> void:
-	if arena_completed or is_spawning or current_wave_index >= wave_enemy_counts.size():
-		return
-
-	# Count alive enemies specifically belonging to this wave
-	var alive_count: int = 0
+func _collect_rewards(player) -> bool:
+	# Enemy death animations enqueue their shard before leaving the tree.
 	for enemy in active_wave_enemies:
-		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion():
-			if enemy.get("current_state") != null and enemy.current_state == enemy.State.DEAD:
-				continue
-			alive_count += 1
+		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion() and enemy.xp_shard_scene:
+			return false
+	var amount := 0
+	for child in get_parent().get_children():
+		if child is XP_SHARD and not child.is_queued_for_deletion():
+			amount += child.xp_amount
+			if child.get("bonus_coin") or child.get("extra_coins"):
+				UpgradeManager.coins += int(child.bonus_coin) + child.extra_coins
+			child.queue_free()
+	if amount > 0:
+		player.gain_xp(amount)
+	return not player.upgrade_in_progress and not get_tree().paused and player.health > 0
 
+func _process(delta: float) -> void:
+	if is_overtime_active: events.tick(self,delta)
+	if arena_completed or current_wave_index >= wave_enemy_counts.size():
+		return
+	var alive_count := _alive_count()
+	if is_spawning:
+		if not boss_room and enemies_spawned_in_wave > 0 and alive_count < 2 and spawn_timer.time_left > _spawn_delay(alive_count):
+			spawn_timer.start(_spawn_delay(alive_count))
+		return
 	if alive_count == 0 and enemies_spawned_in_wave >= wave_enemy_counts[current_wave_index]:
+		var player = get_tree().get_first_node_in_group("Player")
+		if not player or player.health <= 0:
+			return
+		for shot in get_tree().get_nodes_in_group("Projectiles"):
+			shot.finish()
+		if not _collect_rewards(player):
+			return
 		if finale:
 			on_all_waves_completed()
 			return
+		if not boss_room and auto_start:
+			UpgradeManager.record_wave_cleared()
 		print("--- WAVE ", current_wave_index + 1, " CLEARED! ---")
 		wave_cleared.emit(current_wave_index + 1, wave_enemy_counts.size())
 		var next_index = current_wave_index + 1
@@ -230,20 +296,32 @@ func _start_finale() -> void:
 		spawn_single_enemy(chosen,kind)
 	player.hud.show_banner_message("ARENA GUARDIANS", Color("ffb67d"), 1.6)
 
+func _open_shop() -> void:
+	if UpgradeManager.dungeon.is_empty():
+		return
+	var shop := Site.new()
+	shop.kind = "merchant"
+	shop.shop_id = "boss" if boss_room else ("arena2" if get_parent().scene_file_path.ends_with("arena_room_2.tscn") else "arena1")
+	shop.guarded = false
+	shop.position = get_node(exit_door_path).position + Vector2(128, 80)
+	get_parent().add_child(shop)
+
 func on_all_waves_completed() -> void:
-	if arena_completed:
+	var player = get_tree().get_first_node_in_group("Player")
+	if arena_completed or not player or player.health <= 0 or player.upgrade_in_progress:
 		return
 	arena_completed = true
 	all_waves_cleared.emit()
+	if auto_start:
+		_open_shop()
+		if not boss_room or UpgradeManager.depth < 3:
+			UpgradeManager.saves.schedule(get_parent())
 	if boss_room:
-		var player = get_tree().get_first_node_in_group("Player")
-		if not player or player.health <= 0:
-			return
+		UpgradeManager.records.split(UpgradeManager, player)
 		if UpgradeManager.depth < 3:
 			unlock_exit_door()
 			player.hud.on_boss_defeated(false)
 		else:
-			enemy_scene = load("res://PerryParry/scenes/Enemy.tscn")
 			UpgradeManager.records.clear_boss(UpgradeManager, player)
 			player.hud.on_boss_defeated(true)
 		return
@@ -260,28 +338,32 @@ func on_all_waves_completed() -> void:
 			hud.show_banner_message("ARENA CLEARED! EXIT OPEN", Color.GREEN, 4.0)
 
 func start_overtime() -> void:
+	if is_overtime_active:
+		return
 	is_overtime_active = true
+	enemy_scene = load("res://PerryParry/scenes/Enemy.tscn")
+	UpgradeManager.start_overtime_scaling()
 	overtime_started.emit()
 	overtime_timer.start()
 
-func _on_overtime_timer_timeout() -> void:
-	if not is_overtime_active:
-		return
+func open_points(player: Node2D) -> Array:
 	var ring := get_parent().get_node_or_null("OvertimePoints")
-	var player := get_tree().get_first_node_in_group("Player") as Node2D
-	if not ring or not player:
-		return
-	var tier := UpgradeManager.get_current_ai_level()
-	var count := mini(3 + floori((tier - 1) / 3.0), 8 + tier - active_wave_enemies.size())
+	if not ring or active_wave_enemies.size() >= 8 + UpgradeManager.get_current_ai_level(): return []
 	var points := ring.get_children()
-	points.shuffle()
-	for point: Node2D in points:
-		if count <= 0:
-			break
-		if point.global_position.distance_to(player.global_position) < 224.0:
-			continue
-		if active_wave_enemies.any(func(enemy): return enemy.global_position.distance_to(point.global_position) < 48.0):
-			continue
-		spawn_single_enemy(point)
-		count -= 1
+	UpgradeManager.rules.shuffle(points,"ring")
+	return points.filter(func(point):
+		return point.global_position.distance_to(player.global_position) >= 224.0 and not active_wave_enemies.any(
+			func(enemy): return enemy.global_position.distance_to(point.global_position) < 48.0))
+
+func _on_overtime_timer_timeout() -> void:
+	if not is_overtime_active: return
+	var player := get_tree().get_first_node_in_group("Player") as Node2D
+	if not player or player.health <= 0: return
+	var count := 3 + floori((UpgradeManager.get_current_ai_level() - 1) / 3.0)
+	var swarm := events.active == "Swarm"
+	if swarm: count = 3
+	for i in count:
+		var points := open_points(player)
+		if points.is_empty(): break
+		spawn_single_enemy(points.front(),-1,events.Roles.Kind.IMP if swarm else -1)
 		enemies_spawned_in_wave += 1

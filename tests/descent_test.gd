@@ -44,9 +44,24 @@ func take_gate(gate) -> void:
 	if not director:
 		current_scene.set_physics_process(false)
 
+func check_shop(id: String) -> void:
+	var shops := get_nodes_in_group("DungeonSites")
+	check(shops.size() == 1, "one clear merchant")
+	if shops.size() != 1:
+		return
+	var shop = shops[0]
+	var gate = current_scene.get_node("ArenaDoor")
+	check(shop.shop_id == id and not shop.guarded and shop.kind == "merchant", "independent clear stock " + id)
+	check(shop.position.distance_to(gate.position) > 124, "merchant clear of gate")
+	var before = player.position
+	player.position = shop.position
+	check(not player.test_move(player.global_transform,Vector2.ZERO,null,0.08,true) and shop._in_reach(), "merchant on open floor " + id)
+	player.position = before
+
 func trial(depth: int, number: int) -> void:
 	var maze = current_scene
 	var previous = maze.used_seed
+	var waves_before: int = manager.band_waves
 	var door := 2 if number == 1 else 1
 	await take_gate(maze.gates[door])
 	check(director.wave_enemy_counts.size() == [3,5][number-1]+depth-1, "regular wave count")
@@ -80,6 +95,8 @@ func trial(depth: int, number: int) -> void:
 			await process_frame
 			check(exit_gate.is_unlocked == (i == bosses.size()-1),"only final guardian opens exit")
 	check(exit_gate.is_unlocked and manager.cleared_arena_rooms_count == number, "one seal")
+	check(manager.band_waves == waves_before + director.wave_enemy_counts.size(), "ordinary waves only, including pre-guardian wave")
+	check_shop("arena%d" % number)
 	check(not player.hud.is_overtime and manager.records.current.wins == 0,"arena is not victory")
 	await take_gate(exit_gate)
 	check(current_scene.used_seed == previous and manager.dungeon.seals.has(door),"trial return")
@@ -130,7 +147,7 @@ func run() -> void:
 		check(manager.depth == depth and manager.dungeon.seals.is_empty(),"fresh seals")
 		check(not seeds.has(current_scene.used_seed),"different dungeon")
 		seeds.append(current_scene.used_seed)
-		check(manager.records.current.seed == "42" and player.health == 67 and player.player_level == 11, "campaign continuity")
+		check(manager.records.current.seed == "42" and player.health == mini(67, 100 - 20 * (depth - 1)) and player.player_level == 11, "campaign continuity with Ember cap")
 		check(player.weapon_holder.get_weapon().current_ammo == 3 and player.upgrades.player_levels.armor == 2,"ammo and upgrades")
 		check(manager.dungeon.sold.is_empty() and manager.dungeon.blessings.is_empty() and manager.dungeon.dead.is_empty(),"fresh encounters")
 		check(manager.pact_count("ember") == depth-1,"persistent pacts")
@@ -163,12 +180,13 @@ func run() -> void:
 		await physics_frame
 		await capture("boss%d" % depth)
 		if depth == 2:
+			check(player.health == 60 and player.max_health == 60, "two Ember pacts cap restored HP")
 			boss.process_special_attacks(0.8)
 			check(boss.casting_ice and boss.attack_warning.visible,"marked ice")
 			await capture("icecast")
 			player.position.y += 48
 			boss.process_special_attacks(0.85)
-			check(player.health == 67 and not boss.casting_ice,"sidestep ice")
+			check(player.health == 60 and not boss.casting_ice,"sidestep ice")
 			boss.process_special_attacks(0.76)
 			boss.process_special_attacks(0.35)
 			await process_frame
@@ -185,6 +203,8 @@ func run() -> void:
 		await process_frame
 		await process_frame
 		check(manager.coins == coins+1, "one kill")
+		check_shop("boss")
+		check(manager.band_waves == manager.ARENA_WAVES[depth-1], "boss does not credit a wave")
 		if depth < 3:
 			check(gate.is_unlocked and not director.is_overtime_active and manager.records.current.wins == 0, "gate not win")
 			await capture("exit%d" % depth)
@@ -193,6 +213,13 @@ func run() -> void:
 			check(player.position == current_scene.tiles.map_to_local(current_scene.rooms[Vector2i.ZERO].center),"start room")
 		else:
 			await create_timer(2.6).timeout
+			check(gate.overtime_ready and not director.is_overtime_active and not manager.overtime_scaling, "shopping window before overtime")
+			player.position = gate.position + Vector2.DOWN * 48
+			var interact := InputEventAction.new()
+			interact.action = "E"
+			interact.pressed = true
+			gate._unhandled_input(interact)
+			check(manager.overtime_scaling and manager.difficulty_tier() == 16, "overtime band begins on interact")
 			check(not gate.is_unlocked and director.is_overtime_active and manager.records.current.wins == 1, "final victory")
 			director._on_overtime_timer_timeout()
 			await process_frame

@@ -1,6 +1,18 @@
 # 🎨 Art, VFX & Audio Backlog: *Perry Parry*
 
-This document tracks every visual effect, sound effect, sprite sheet, and animation needed across the game's mechanics and upgrades. It is organized so you can execute the visual/audio pass independently once code systems are in place.
+This is the final creative pass, after gameplay, save/continue and endgame work. Historical ideas here are references, not automatic approval for new upgrades or assets.
+
+## Asset decisions and collection
+
+- Use human-made artwork and music only. No AI-generated artwork or music. Reuse the existing licensed packs for prototypes and ask the developer for missing assets.
+- [x] Phase 17: [Pixel Art Dungeon Asset Pack 32x32 Full Version by Kao](https://kaopxl.itch.io/pixel-art-dungeon-asset-pack-32x32-full-version). Purchased by the developer. Personal/commercial game use and modifications allowed; no resale or redistribution of the asset pack, including modified copies. Credit appreciated. Keep the archive, sheets and imports out of Git.
+- Local setup: extract the six PNGs into `assets/tiles/Dungeon/Dungeon/` under PerryParry and run Godot import before export. D walls and its color variation, items and water use a 32px grid. animations: gates 64px rows at y=0/320, fire row 3, plates row 4, spikes row 8. animations chest: four 32px frames per row. Without the sheets, the free atlas and shape cues keep the game playable.
+- [ ] Phase 17 follow-up: judge the new floor variants, sconces, cover contrast and plate warnings in busy fights at minimum and maximum lighting. Test the 0.90s warning, 0.46s active and 1.85s recovery in each landmark before changing timings.
+- [ ] Environments: distinct floors, wall tops, faces, edges, corners, gates, breakable cover and decorative props for Catacombs, Hollow Keep and Inferno. Check tile scale against the current 32px world grid before reskinning.
+- [ ] Traps: idle, warning, active and recovery frames. Check alignment with collision, contrast in each lighting mode and a readable cue without sound. Keep navigation and placement fair near gates and shops.
+- [ ] Music and SFX: audit existing tracks, record creator permissions and credits, then fill missing cues. Verify loops, transitions, restart and mixer levels.
+- [ ] Reconcile older checkboxes with the working build before sourcing: the maze already has collision-free floor props, chests, seeded ASCII, lighting, rarity feedback and pixel UI. Check crowded fights and classes in motion before replacing anything.
+- [ ] Any new upgrade in this backlog needs a yes/no decision and a chance for the developer to request changes before implementation.
 
 ---
 

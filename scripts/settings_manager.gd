@@ -34,6 +34,8 @@ func _add_pad_defaults() -> void:
 		InputMap.action_add_event(action, motion)
 
 func _ready() -> void:
+	if get_tree().get_script() == null:
+		preload("res://PerryParry/scripts/save_store.gd").recover("user://")
 	process_mode = PROCESS_MODE_ALWAYS
 	for bus in ["Music", "SFX"]:
 		if AudioServer.get_bus_index(bus) < 0:
@@ -199,6 +201,8 @@ func reset_defaults() -> void:
 	apply_live()
 
 func save(path := PATH) -> void:
+	if path == PATH and FileAccess.file_exists("user://restore.pending"):
+		return
 	for key in values:
 		config.set_value("options", key, values[key])
 	for key in ACTIONS:

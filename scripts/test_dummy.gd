@@ -9,7 +9,7 @@ var total_damage_taken: int = 0
 
 func _ready() -> void:
 	# Initialize the label text
-	damage_label.text = "Hit Me!"
+	damage_label.text = "0 damage"
 	
 	# Connect the timer signal via code to keep it clean
 	if hit_timer:
@@ -21,10 +21,7 @@ func take_damage(amount: int) -> void:
 	
 	# Update the floating text
 	if damage_label:
-		damage_label.text = "Hit: " + str(amount) + "\nTotal: " + str(total_damage_taken)
-	
-	# Print to the output console for deep debugging
-	print("Dummy took ", amount, " damage. Total: ", total_damage_taken)
+		damage_label.text = "Hit: " + str(amount) + " / Total: " + str(total_damage_taken)
 	
 	# Visual feedback: Flash red!
 	if sprite:

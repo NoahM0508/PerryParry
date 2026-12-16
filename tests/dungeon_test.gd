@@ -30,7 +30,7 @@ func check_routes(planner, value: int) -> void:
 		blocked[cell] = true
 	for room in planner.rooms.values():
 		if room.kind == "combat":
-			for offset in Layout.TEMPLATES[room.variant].breakable_cells:
+			for offset in planner.TEMPLATES[room.variant].breakable_cells:
 				blocked[room.center + offset] = true
 	var start: Vector2i = planner.rooms[Vector2i.ZERO].center
 	var visited := {start:true}
@@ -45,8 +45,11 @@ func check_routes(planner, value: int) -> void:
 	for room in planner.rooms.values():
 		check(visited.has(room.center), "room center reachable before wall breaks, seed %d" % value)
 		if room.kind == "combat":
-			for offset in Layout.TEMPLATES[room.variant].spawn_cells:
+			for offset in planner.TEMPLATES[room.variant].spawn_cells:
 				check(visited.has(room.center + offset), "reachable guards, seed %d" % value)
+			var template = planner.TEMPLATES[room.variant]
+			if not template.hazards.is_empty():
+				check(visited.has(room.center + template.plate), "accessible disarm plate")
 
 func run() -> void:
 	var manager = root.get_node("UpgradeManager")
@@ -83,6 +86,8 @@ func run() -> void:
 				check(depth[pos] == depth.values().max(), "distant boss")
 			if room.has("shortcut"):
 				shortcuts += 1
+				var ends := [room.kind, rooms[room.shortcut].kind]
+				check(not ("start" in ends and "arena" in ends), "no spawn-to-trial bypass %d" % value)
 		check(ids.has(1) and ids.has(2) and shortcuts == 1, "separate gates and shortcut")
 	check(seen.size() == Layout.TEMPLATES.size(), "every combat template selected")
 	planner.free()
@@ -116,7 +121,8 @@ func run() -> void:
 	d.perry.position = d.tiles.map_to_local(spot)
 	await physics_frame
 	await physics_frame
-	get_first_node_in_group("Enemies").die()
+	var defenders := get_nodes_in_group("Enemies").filter(func(foe): return foe.patrol_path.is_empty())
+	defenders.front().die()
 	check(manager.dungeon.dead.size() == 1, "kill recorded")
 	var initial: Dictionary = d.rooms.duplicate(true)
 	var trial := 0
@@ -148,6 +154,8 @@ func run() -> void:
 		check(director.wave_enemy_counts.size() == (3 if trial == 1 else 5), "original wave count")
 		# Exercise real spawning and director transitions without a full combat run.
 		director.wave_enemy_counts.fill(1)
+		if trial == 2:
+			player.position = exit_gate.position
 		await create_timer(1.1).timeout
 		for wave in range(director.wave_enemy_counts.size()):
 			director._on_spawn_timer_timeout()
@@ -160,6 +168,13 @@ func run() -> void:
 		check(exit_gate.is_unlocked, "final wave opens exit")
 		manager.record_arena_room_cleared()
 		check(manager.cleared_arena_rooms_count == trial and manager.dungeon.seals.has(id), "only unique seals count")
+		if trial == 2:
+			check(exit_gate.awaiting_interact and not exit_gate.transitioning, "camped gate waits for explicit input")
+			var interact := InputEventAction.new()
+			interact.action = "E"
+			interact.pressed = true
+			exit_gate._unhandled_input(interact)
+			check(exit_gate.transitioning, "interact without stepping off gate")
 		for i in range(50):
 			if exit_gate.transitioning:
 				break

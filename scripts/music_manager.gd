@@ -125,8 +125,15 @@ func request_quit() -> void:
 		return
 	quitting = true
 	var hero := get_tree().get_first_node_in_group("Player")
-	if hero:
-		UpgradeManager.records.finish(UpgradeManager, hero, false)
+	if hero and not UpgradeManager.records.current.is_empty():
+		var saves = UpgradeManager.saves
+		if not UpgradeManager.rules.can_save():
+			UpgradeManager.records.finish(UpgradeManager,hero,false)
+		elif UpgradeManager.records.current.wins or not saves.exists():
+			if UpgradeManager.records.current.wins or not saves.save(hero):
+				UpgradeManager.records.finish(UpgradeManager, hero, false)
+		elif saves.reason(hero).is_empty():
+			saves.save(hero)
 	get_tree().paused = true
 	for player in get_tree().get_nodes_in_group("GameAudio"):
 		player.stop()

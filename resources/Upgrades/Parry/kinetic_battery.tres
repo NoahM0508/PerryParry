@@ -7,9 +7,11 @@
 script = ExtResource("1")
 id = "kinetic_battery"
 title = "Kinetic Battery"
-description = "Deflections refill the magazine. Half a point gives a 50% chance of an extra round."
+description = "Deflections restore ammo and cut remaining firing cooldown by 5% per rank."
 type = 1
 icon = ExtResource("2")
-max_level = 2
-rarity_step = 0.5
+max_level = 5
+repeatable = true
+increase_amount = 0.5
+rarity_step = 0.2
 stat_name = "kinetic_battery"

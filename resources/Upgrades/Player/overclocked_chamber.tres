@@ -7,11 +7,11 @@
 script = ExtResource("1")
 id = "overclocked_chamber"
 title = "Overclocked Chamber"
-description = "The final round gains +100 percentage points of critical damage on a crit and cuts the next reload time."
+description = "Boost last-round crit damage. Empty reloads take 25% less time plus the listed bonus."
 icon = ExtResource("2")
-max_level = 1
-repeatable = false
-increase_amount = 40
-rarity_step = 5
+max_level = 5
+repeatable = true
+increase_amount = 8
+rarity_step = 1.4
 bonus_suffix = "% less reload time"
 stat_name = "overclocked_chamber"

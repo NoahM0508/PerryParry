@@ -10,7 +10,7 @@ var casting_ice := false
 const ICE := preload("res://PerryParry/assets/EnemySprite/1 Mage/Attack1_IceBlock.png")
 const FIRE := preload("res://PerryParry/assets/EnemySprite/1 Mage/Attack2_3_FireBall.png")
 const VENOM := preload("res://PerryParry/assets/EnemySprite/3 Ooze/Attack3_orb_of_venom.png")
-@export var boss_base_hp: int = 5000
+@export var boss_base_hp: int = 15000
 
 @export_category("Boss Attacks")
 @export var boulder_scene: PackedScene
@@ -18,12 +18,24 @@ const VENOM := preload("res://PerryParry/assets/EnemySprite/3 Ooze/Attack3_orb_o
 
 var throw_elapsed: float = 0.0
 
+func combat_name() -> String:
+	return Kind.keys()[kind].capitalize() + (" guardian" if trial else "")
+
+func apply_ai_scaling() -> void:
+	# Each encounter has its own health budget, independent of route or kill count.
+	current_health = max_health
+
 func _ready() -> void:
 	var depth := UpgradeManager.depth
-	var factor: float = [1.0,1.3,1.7][kind]
-	if trial:
-		factor *= 0.18 if depth == 2 else 0.23
+	var factor: float = [1.0, 1.6, 38.0 / 15.0][kind]
+	if overtime_spawn:
+		factor *= 0.20
+	elif trial:
+		factor = (0.14 if depth == 2 else 0.18) if kind == Kind.OOZE else 3.5 / 15.0
 		throw_interval *= 1.85 if depth == 2 else 1.65
+	if "Iron Horde" in UpgradeManager.rules.mods: factor *= 1.15
+	if not trial:
+		UpgradeManager.rules.boss_start = UpgradeManager.records.current.get("received",0)
 	max_health = roundi(boss_base_hp * factor)
 	move_speed = [132,150,178][kind]
 	var actor := $AnimatedSprite2D
@@ -80,7 +92,20 @@ func process_attack(_delta: float) -> void:
 	if not charging and not can_see_player():
 		change_state(State.CHASE)
 
+var stun_protection := 0.0
+
+func _physics_process(delta: float) -> void:
+	stun_protection = maxf(0, stun_protection - delta)
+	super(delta)
+
+func freeze() -> void:
+	if stun_protection <= 0:
+		super()
+
 func apply_stun(duration: float) -> void:
+	if stun_protection > 0:
+		return
+	stun_protection = duration + 2.0
 	super(duration)
 	casting_ice = false
 	wave_left = 0
@@ -108,9 +133,10 @@ func process_special_attacks(delta: float) -> void:
 	if phase == Phase.CHARGE:
 		interval = 1.45 if _next_is_charge() else 0.95
 	elif phase == Phase.STORM:
-		interval = throw_interval * 0.85
+		interval = throw_interval * (0.85 if trial else 0.765)
 	if kind == Kind.DEMON:
 		interval *= 0.92
+	if "Rapid Assault" in UpgradeManager.rules.mods: interval *= 0.85
 	if trial and phase != Phase.BARRAGE:
 		interval += 0.55
 	if _ice_turn():
@@ -195,7 +221,7 @@ func _cast_spell() -> void:
 		fade.tween_property(ice,"modulate:a",0.0,0.38)
 		fade.tween_callback(ice.queue_free)
 		if player_ref.global_position.distance_to(frost_point) <= 34.0:
-			player_ref.take_damage(14 if trial else 20)
+			player_ref.take_damage(_attack_damage(14 if trial and not overtime_spawn else 20), combat_name() + " / ice")
 		if phase != Phase.BARRAGE:
 			_fan(aim,1,true)
 	else:
@@ -258,6 +284,7 @@ func _launch(direction: Vector2, core: bool, storm := false) -> void:
 	var rock = boulder_scene.instantiate()
 	rock.direction = direction
 	rock.shooter = self
+	rock.source_label = combat_name() + (" / storm" if storm else " / volley")
 	rock.core = core
 	rock.storm = storm
 	var icon := rock.get_node("Sprite2D") as Sprite2D
@@ -266,13 +293,19 @@ func _launch(direction: Vector2, core: bool, storm := false) -> void:
 	icon.scale = Vector2.ONE * (27.0 / icon.texture.get_width())
 	if core:
 		rock.modulate = Color.WHITE
-		rock.damage = 18 if trial else 25
+		rock.damage = 18 if trial and not overtime_spawn else 25
 	else:
 		rock.scale *= 0.46
-		rock.damage = 10 if trial else 12 + 2 * kind
+		rock.damage = 10 if trial and not overtime_spawn else 12 + 2 * kind
 		rock.speed = 210 if storm else 270
 		rock.modulate = Color("ff7e99") if storm else Color("d0bbff")
+	rock.damage = _attack_damage(rock.damage)
 	preload("res://PerryParry/scripts/combat_effects.gd").spawn_projectile(rock, parent, global_position)
+
+func _attack_damage(raw: int) -> int:
+	var scale_damage := 0.75 if overtime_spawn else 1.0
+	if "Deadly Arsenal" in UpgradeManager.rules.mods: scale_damage *= 1.25
+	return roundi(raw * scale_damage)
 
 func _charge(delta: float) -> void:
 	if not repelled and player_ref.has_method("counter_charge") and player_ref.counter_charge(self):
@@ -293,7 +326,7 @@ func _charge(delta: float) -> void:
 		apply_stun(2.5)
 		apply_vulnerable(2.5)
 	elif hit and hit.get_collider() == player_ref:
-		player_ref.take_damage(25)
+		player_ref.take_damage(_attack_damage(25), combat_name() + " / charge")
 	else:
 		apply_stun(0.45)
 

@@ -35,9 +35,9 @@ func _ready() -> void:
 	process_priority = 50
 	player = get_tree().get_first_node_in_group("Player")
 	var boss_room: bool = terrain.arena and terrain.get_parent().get_parent().scene_file_path.ends_with("boss_arena.tscn")
-	mood = [Color("080b21"), Color("240834"), Color("380b0a")][UpgradeManager.depth-1]
+	mood = [Color("080b21"), Color("052526"), Color("380b0a")][UpgradeManager.depth-1]
 	if boss_room:
-		mood = [Color("160926"), Color("300c41"), Color("470d08")][UpgradeManager.depth-1]
+		mood = [Color("160926"), Color("092e33"), Color("470d08")][UpgradeManager.depth-1]
 	texture_filter = TEXTURE_FILTER_NEAREST
 	for canvas in [fog,glow,sparks]:
 		add_child(canvas)
@@ -105,7 +105,7 @@ func _process(delta: float) -> void:
 		sparks.queue_redraw()
 
 func _draw_shade() -> void:
-	fog.draw_rect(bounds, Color(mood,0.64 * strength))
+	fog.draw_rect(bounds, Color(mood,0.54 * strength))
 
 func _pool(center: Vector2, radius: float, tint: Color, energy: float) -> void:
 	var size := Vector2.ONE * radius
@@ -115,14 +115,14 @@ func _draw_lights() -> void:
 	if not is_instance_valid(player):
 		return
 	var origin := to_local(player.global_position)
-	var ambient: Color = [Color("92caff"), Color("ca9bff"), Color("ff9562")][UpgradeManager.depth-1]
+	var ambient: Color = [Color("92caff"), Color("7fffd4"), Color("ff9562")][UpgradeManager.depth-1]
 	_pool(origin,206,ambient,0.205)
 	_pool(origin,76,Color("cfedff"),0.075)
 	for point in visible_torches:
 		var heat := 1.0
 		if dynamic:
 			heat += 0.05*sin(seconds*6.1+point.x) + 0.035*sin(seconds*13.4+point.y)
-		var flame: Color = [AMBER, VIOLET, Color("ff491e")][UpgradeManager.depth-1]
+		var flame: Color = [AMBER, MINT, Color("ff491e")][UpgradeManager.depth-1]
 		_pool(point + Vector2(0,18),136,flame,0.29*heat)
 		_pool(point,48,flame,0.38*heat)
 		_pool(point,16,GOLD,0.55*heat)

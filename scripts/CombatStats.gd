@@ -11,7 +11,7 @@ class_name CombatStats
 var crit_duration := 0.0
 var has_crit_overload: bool:
 	get: return crit_duration > 0
-@export var duplication_count: int = 0
+@export var duplication_count: float = 0.0
 var retaliation_damage := 0
 var has_explosive: bool:
 	get: return retaliation_damage > 0
@@ -30,6 +30,63 @@ var shield_gain := 6
 var surge_duration := 1.0
 var surge_fire_bonus := 0.0
 
+const SYNERGIES := {
+	"Prism Ricochet": ["ricochet", "parry_accuracy"],
+	"Event Horizon": ["bullet_vortex", "chronoshift"],
+	"Supercharged Round": ["riposte_capacitor", "overclocked_chamber"],
+	"Tempest Dash": ["dash_strike", "slipstream_wake"],
+	"Flash Reload": ["volatile_mag", "quickdraw"],
+	"Bastion Pulse": ["aegis_feedback", "shockwave"],
+	"Siphon Rounds": ["kinetic_battery", "shatter_guard"],
+}
+
+func active(key: String) -> bool:
+	var pair: Array = SYNERGIES[key]
+	return rank(pair[0]) >= 3 and rank(pair[1]) >= 3
+
+# Both effects interpolate linearly, so mixed rarities need no extra save data.
+func secondary(total: float, id: String, low: float, high: float, start: float, end: float) -> float:
+	var count := rank(id)
+	return start * count + (total - low * count) * (end - start) / (high - low)
+
+var wake_slow := 0.0
+var wake_shots := 0.0
+var volatile_damage := 0.0
+var reload_move := 0.0
+var reload_boost := 0.0
+var quick_fire := 0.0
+var velocity_bonus := 0.0
+var range_bonus := 0.0
+var spread_cut := 0.0
+var aim_crit := 0.0
+var dash_cut := 0.0
+var wind_guard := 0.0
+var pickup_bonus := 0.0
+var loot_chance := 0.0
+var riposte_damage := 0.0
+var riposte_pierce := 0.0
+var feedback_damage := 0.0
+var counter_damage := 0.0
+var counter_push := 0.0
+var guard_cut := 0.0
+var momentum_speed := 0.0
+var dash_refund := 0.0
+var guard_defense := 0.0
+var temp_gain := 0.0
+var shatter_bonus := 0.0
+
+var ranks := {}
+func rank(id: String) -> int:
+	return mini(5, ranks.get(id, 0))
+
+var vortex_speed := 0.0
+var slow_fraction := 0.0
+var crit_bonus := 0.0
+var blast_radius := 0.0
+var wave_radius := 0.0
+var dash_exposure := 0.0
+var chamber_crit := 0.0
+var bounce_bonus := 0.0
 var kinetic_battery := 0.0
 var vortex_reach := 0.0
 var has_bullet_vortex: bool:
@@ -83,6 +140,40 @@ var piercing_multiplier: float = 1.0
 
 # Wipes the slate clean every time you pick a new card!
 func reset():
+	ranks.clear()
+	wake_slow = 0.0
+	wake_shots = 0.0
+	volatile_damage = 0.0
+	reload_move = 0.0
+	reload_boost = 0.0
+	quick_fire = 0.0
+	velocity_bonus = 0.0
+	range_bonus = 0.0
+	spread_cut = 0.0
+	aim_crit = 0.0
+	dash_cut = 0.0
+	wind_guard = 0.0
+	pickup_bonus = 0.0
+	loot_chance = 0.0
+	riposte_damage = 0.0
+	riposte_pierce = 0.0
+	feedback_damage = 0.0
+	counter_damage = 0.0
+	counter_push = 0.0
+	guard_cut = 0.0
+	momentum_speed = 0.0
+	dash_refund = 0.0
+	guard_defense = 0.0
+	temp_gain = 0.0
+	shatter_bonus = 0.0
+	vortex_speed = 0.0
+	slow_fraction = 0.0
+	crit_bonus = 0.0
+	blast_radius = 0.0
+	wave_radius = 0.0
+	dash_exposure = 0.0
+	chamber_crit = 0.0
+	bounce_bonus = 0.0
 	armor_rating = 0
 	evasion_chance = 0.0
 	life_steal = 0.0

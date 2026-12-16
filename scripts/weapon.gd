@@ -28,6 +28,8 @@ var current_ammo: int
 var is_reloading: bool = false
 var can_shoot: bool = true
 var aim_direction: Vector2 = Vector2.RIGHT
+var battery_rounds := 0
+var cooldown_reduced := false
 var reload_reduction_pending := 0.0
 
 @onready var muzzle := get_node_or_null(muzzle_node_path)
@@ -176,6 +178,35 @@ func aim_at_point(target: Vector2) -> void:
 func can_fire() -> bool:
 	return can_shoot and not is_reloading and current_ammo > 0 and stats != null and stats.projectile_scene != null
 
+# A stowed or dropped weapon keeps its remaining timers, not a fresh magazine.
+func snapshot_runtime() -> Dictionary:
+	return {
+		"ammo": current_ammo,
+		"battery_rounds": battery_rounds,
+		"cooldown_reduced": cooldown_reduced,
+		"fire_left": fire_timer.time_left if fire_timer else 0.0,
+		"reload_left": reload_timer.time_left if reload_timer and is_reloading else 0.0,
+		"reload_duration": reload_timer.wait_time if reload_timer else 0.0,
+	}
+
+func restore_runtime(state: Dictionary) -> void:
+	if state.is_empty():
+		return
+	current_ammo = clampi(state.ammo, 0, get_magazine_size())
+	cooldown_reduced = state.get("cooldown_reduced", false)
+	battery_rounds = mini(current_ammo, state.get("battery_rounds", 0))
+	if fire_timer and state.fire_left > 0.0:
+		can_shoot = false
+		fire_timer.start(state.fire_left)
+		update_fire_rate()
+	if reload_timer and state.reload_left > 0.0:
+		is_reloading = true
+		reload_timer.start(state.reload_left)
+		# Timer.start changes wait_time. Keep the HUD's original progress scale.
+		reload_timer.wait_time = state.reload_duration
+	elif current_ammo == 0:
+		reload()
+
 func update_fire_rate() -> void:
 	if fire_timer:
 		fire_timer.wait_time = 1.0 / max(0.001, get_fire_rate())
@@ -189,6 +220,7 @@ func refresh_stats() -> void:
 	if not is_reloading:
 		update_reload_speed()
 	current_ammo = clampi(current_ammo, 0, get_magazine_size())
+	battery_rounds = mini(battery_rounds, current_ammo)
 	emit_signal("ammo_changed", current_ammo, get_magazine_size())
 
 func fire_weapon(direction: Vector2 = Vector2.RIGHT, shooter = null) -> void:
@@ -204,6 +236,15 @@ func fire_weapon(direction: Vector2 = Vector2.RIGHT, shooter = null) -> void:
 	var owner_stats = wielder.get("combat_stats") if is_instance_valid(wielder) else null
 	var final_round: bool = current_ammo == 1 and owner_stats != null and owner_stats.has_overclocked_chamber
 	
+	var charged: bool = owner_stats != null and wielder.riposte_ready
+	var guaranteed: bool = charged and final_round and owner_stats.active("Supercharged Round")
+	var pierce := CombatStats.roll_count(owner_stats.riposte_pierce) if charged else 0
+	var siphon: bool = battery_rounds > 0 and owner_stats != null and owner_stats.active("Siphon Rounds")
+	if owner_stats:
+		UpgradeManager.saves.quiet = 0
+		spread_rad *= 1.0 - owner_stats.spread_cut / 100.0
+		wielder.riposte_ready = false
+	battery_rounds = maxi(0, battery_rounds - 1)
 	for i in range(stats.number_of_projectiles):
 		var projectile = stats.projectile_scene.instantiate()
 		if not projectile: continue
@@ -224,15 +265,17 @@ func fire_weapon(direction: Vector2 = Vector2.RIGHT, shooter = null) -> void:
 			final_dir = base_dir.rotated(current_angle)
 			
 		if "damage" in projectile:
-			projectile.damage = roundi(get_damage(final_round, projectile))
+			var power := get_damage(final_round, projectile, guaranteed)
+			projectile.damage = roundi(power * (1.0 + owner_stats.riposte_damage / 100.0)) if charged else roundi(power)
 		if "speed" in projectile:
 			projectile.speed = get_projectile_speed()
 		if "piercing_remaining" in projectile:
-			projectile.piercing_remaining = get_piercing()
+			projectile.piercing_remaining = get_piercing() + pierce
 		if "max_range" in projectile:
-			projectile.max_range = stats.max_range
+			projectile.max_range = stats.max_range * (1.0 + owner_stats.range_bonus / 100.0 if owner_stats else 1.0)
 		if "ricochet_remaining" in projectile:
-			projectile.ricochet_remaining = stats.ricochet_count + (CombatStats.roll_count(owner_stats.ricochet_bonus) if owner_stats else 0)
+			projectile.ricochet_remaining = mini(5, stats.ricochet_count + (CombatStats.roll_count(owner_stats.ricochet_bonus) if owner_stats else 0))
+			projectile.bounce_bonus = owner_stats.bounce_bonus if owner_stats else 0.0
 		if "shrapnel_count" in projectile and owner_stats:
 			projectile.shrapnel_count = owner_stats.get_shrapnel_count()
 			projectile.shrapnel_fraction = owner_stats.get_shrapnel_fraction()
@@ -240,7 +283,14 @@ func fire_weapon(direction: Vector2 = Vector2.RIGHT, shooter = null) -> void:
 			projectile.direction = final_dir
 			projectile.rotation = final_dir.angle()
 		if projectile is Projectile:
+			projectile.siphon = siphon
 			projectile.hit_effect = stats.hit_effect
+			if is_instance_valid(wielder) and wielder.is_in_group("Player"):
+				projectile.source_label = stats.weapon_name
+				projectile.shot_record = get_node("/root/UpgradeManager").records
+				projectile.shot_record.count("shots")
+			elif is_instance_valid(wielder) and wielder.has_method("combat_name"):
+				projectile.source_label = wielder.combat_name() + " / " + stats.weapon_name
 		if "shooter" in projectile:
 			projectile.shooter = shooter if is_instance_valid(shooter) else wielder
 			
@@ -250,7 +300,10 @@ func fire_weapon(direction: Vector2 = Vector2.RIGHT, shooter = null) -> void:
 		else:
 			get_parent().add_child(projectile)
 			
+	cooldown_reduced = false
 	current_ammo -= 1
+	if current_ammo == 0 and owner_stats and owner_stats.volatile_damage > 0:
+		wielder.empty_blast()
 	if final_round:
 		reload_reduction_pending = owner_stats.chamber_reduction / 100.0
 	can_shoot = false
@@ -286,10 +339,18 @@ func reload() -> void:
 		reload_timer.start(maxf(0.01, get_reload_time() * (1.0 - reload_reduction_pending)))
 		reload_reduction_pending = 0.0
 
+func reduce_fire_cooldown(fraction: float) -> void:
+	if fire_timer and not fire_timer.is_stopped() and not cooldown_reduced:
+		cooldown_reduced = true
+		fire_timer.start(fire_timer.time_left * (1.0 - minf(0.25, fraction)))
+		update_fire_rate()
+
 func restore_ammo(amount: int) -> void:
 	if amount <= 0 or stats == null:
 		return
+	var before := current_ammo
 	current_ammo = mini(get_magazine_size(), current_ammo + amount)
+	battery_rounds += current_ammo - before
 	if is_reloading and current_ammo > 0:
 		is_reloading = false
 		if reload_timer:
@@ -299,6 +360,9 @@ func restore_ammo(amount: int) -> void:
 	ammo_changed.emit(current_ammo, get_magazine_size())
 
 func _on_reload_complete() -> void:
+	battery_rounds = 0
+	if is_instance_valid(wielder) and wielder.get("combat_stats") and wielder.combat_stats.quick_fire > 0:
+		wielder.quick_timer = 1.2
 	current_ammo = get_magazine_size()
 	is_reloading = false
 	_hide_reload_cursor()
@@ -318,6 +382,8 @@ func get_fire_rate() -> float:
 		var wielder_stats = wielder.get("combat_stats")
 		if wielder_stats:
 			rate = (rate + wielder_stats.bonus_attack_speed) * wielder_stats.fire_rate_multiplier
+			if wielder.quick_timer > 0:
+				rate *= 1.0 + wielder_stats.quick_fire / 100.0
 			if wielder_stats.surge_fire_bonus > 0.0 and wielder.surge_timer > 0.0:
 				rate *= 1.0 + wielder_stats.surge_fire_bonus
 			if wielder_stats.is_berserking(wielder.health, wielder.max_health):
@@ -326,7 +392,7 @@ func get_fire_rate() -> float:
 			rate *= wielder.get_action_speed_multiplier()
 	return rate
 
-func get_damage(final_round: bool = false, shot: Node = null) -> float:
+func get_damage(final_round: bool = false, shot: Node = null, guaranteed := false) -> float:
 	var dmg = stats.damage
 	if wielder:
 		var wielder_stats = wielder.get("combat_stats")
@@ -338,11 +404,11 @@ func get_damage(final_round: bool = false, shot: Node = null) -> float:
 				dmg *= enemy_damage_multiplier
 	var crit_chance := stats.critical_chance
 	if wielder and wielder.has_method("get_crit_overload_bonus"):
-		crit_chance += wielder.get_crit_overload_bonus()
-	if randf() < clamp(crit_chance, 0.0, 1.0):
+		crit_chance += wielder.get_crit_overload_bonus() + wielder.combat_stats.aim_crit / 100.0
+	if guaranteed or randf() < clamp(crit_chance, 0.0, 1.0):
 		if shot and "critical" in shot:
 			shot.critical = true
-		dmg *= stats.critical_damage + (1.0 if final_round else 0.0)
+		dmg *= stats.critical_damage + (wielder.combat_stats.chamber_crit if final_round else 0.0)
 	return dmg
 
 func get_projectile_speed() -> float:
@@ -350,7 +416,7 @@ func get_projectile_speed() -> float:
 	if wielder:
 		var wielder_stats = wielder.get("combat_stats")
 		if wielder_stats:
-			speed = (speed + wielder_stats.projectile_speed_bonus) * wielder_stats.projectile_speed_multiplier
+			speed = (speed + wielder_stats.projectile_speed_bonus) * wielder_stats.projectile_speed_multiplier * (1.0 + wielder_stats.velocity_bonus / 100.0)
 	return speed
 
 func get_magazine_size() -> int:
@@ -367,9 +433,9 @@ func get_reload_time() -> float:
 		var wielder_stats = wielder.get("combat_stats")
 		if wielder_stats:
 			# We subtract bonuses (flat reduction) and divide by the multiplier (2.0 mult = half the time)
-			reload = max(0.01, (reload - wielder_stats.reload_speed_bonus) / wielder_stats.reload_speed_multiplier)
+			reload = max(0.01, (reload - wielder_stats.reload_speed_bonus) / (wielder_stats.reload_speed_multiplier + wielder_stats.reload_boost / 100.0))
 			if wielder_stats.is_berserking(wielder.health, wielder.max_health):
-				reload /= 1.5
+				reload /= 1.3 + 0.1 * wielder_stats.rank("berserker")
 	return reload
 
 func get_piercing() -> int:

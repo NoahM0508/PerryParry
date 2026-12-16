@@ -27,13 +27,62 @@ var boss_ref: Node = null
 func _update_balance(amount: int) -> void:
 	balance.text = str(amount)
 
+const Style := preload("res://PerryParry/scripts/upgrade_skin.gd")
+var mode_label := Label.new()
+var class_label := Label.new()
+var points_label := Label.new()
+var vitals := VBoxContainer.new()
+var hero_ref
+var badge_refresh := 0.0
+
 func _ready() -> void:
+	Style.theme_for($Control)
+	banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_label.add_theme_font_size_override("font_size",19)
+	banner_label.set_anchor_and_offset(SIDE_LEFT,0.5,-192)
+	banner_label.set_anchor_and_offset(SIDE_RIGHT,0.5,192)
+	$Control.add_child(vitals)
+	vitals.name = "Vitals"
+	vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vitals.position = Vector2(16,12)
+	vitals.custom_minimum_size.x = 224
+	vitals.add_theme_constant_override("separation",3)
+	vitals.add_child(class_label)
+	class_label.add_theme_font_size_override("font_size",17)
+	class_label.add_theme_constant_override("outline_size",4)
+	class_label.modulate = Style.CYAN
+	health_panel.reparent(vitals,false)
+	xp_panel.reparent(vitals,false)
+	cooldown_panel.reparent(vitals,false)
+	var score := PanelContainer.new()
+	score.name = "RunScore"
+	score.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	$Control.add_child(score)
+	Style.plate(score,9)
+	score.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	score.offset_right = -16
+	score.offset_left = -240
+	score.offset_top = 16
+	score.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	var rows := VBoxContainer.new()
+	score.add_child(rows)
+	rows.add_child(mode_label)
+	mode_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mode_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mode_label.add_theme_font_size_override("font_size",14)
+	mode_label.add_theme_constant_override("outline_size",4)
+	mode_label.modulate = Color("ffe6a1")
 	add_to_group("HUD")
 	var wallet := HBoxContainer.new()
 	wallet.name = "Coins"
-	wallet.position = Vector2(18,152)
+	wallet.add_theme_constant_override("separation",6)
 	wallet.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	$Control.add_child(wallet)
+	rows.add_child(wallet)
+	points_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	points_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	points_label.modulate = Style.CYAN
 	var coin := TextureRect.new()
 	coin.texture = preload("res://PerryParry/assets/UI/TinyPixelUI_Free/PNG/1x/icons/coin.png")
 	coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -45,6 +94,7 @@ func _ready() -> void:
 	balance.add_theme_constant_override("outline_size", 4)
 	balance.modulate = Color("ffdd86")
 	wallet.add_child(balance)
+	wallet.add_child(points_label)
 	_update_balance(UpgradeManager.coins)
 	UpgradeManager.coins_changed.connect(_update_balance)
 	$Control.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -64,6 +114,7 @@ func _ready() -> void:
 	if boss_box: boss_box.visible = in_boss_room
 
 func initialize(player):
+	hero_ref = player
 	health_panel.set_health(player.health, player.max_health)
 	if not player.health_changed.is_connected(health_panel.set_health):
 		player.health_changed.connect(health_panel.set_health)
@@ -72,6 +123,9 @@ func initialize(player):
 	inventory_panel.set_inventory(player.weapon_inventory)
 	inventory_panel.holder = player.weapon_holder
 	cooldown_panel.initialize(player)
+	if cooldown_panel.effect_row.get_parent() != vitals:
+		cooldown_panel.effect_row.reparent(vitals,false)
+	_refresh_badge()
 
 	ammo_panel.set_weapon(player.weapon_holder.get_weapon())
 	if not player.weapon_holder.weapon_changed.is_connected(ammo_panel.set_weapon):
@@ -87,7 +141,25 @@ func show_banner_message(text_msg: String, color: Color = Color.RED, duration: f
 		banner_label.visible = true
 		banner_timer = duration
 
+func _refresh_badge() -> void:
+	if is_instance_valid(hero_ref):
+		var shield: int = hero_ref.shield + hero_ref.temp_shield
+		class_label.text = UpgradeManager.BUILDS[UpgradeManager.build_index].to_upper() + ("    /    Shield %d" % shield if shield else "")
+	var rules := UpgradeManager.rules
+	var badge := rules.caption()
+	if UpgradeManager.records.practice and rules.mode not in ["Practice","Replay"]: badge += " / NO PROGRESSION"
+	if not rules.mods.is_empty(): badge += " / %d mods" % rules.mods.size()
+	points_label.text = ""
+	if not rules.legacy and not UpgradeManager.records.current.is_empty():
+		var points := UpgradeManager.records.Score.live(UpgradeManager,get_tree().get_first_node_in_group("Player"))
+		points_label.text = "%d pts" % points
+	mode_label.text = badge
+
 func _process(delta: float) -> void:
+	badge_refresh -= delta
+	if badge_refresh <= 0:
+		_refresh_badge()
+		badge_refresh = 0.25
 	if banner_timer > 0.0:
 		banner_timer -= delta
 		if banner_timer <= 0.0 and banner_label:
@@ -157,9 +229,26 @@ func on_boss_defeated(final_clear: bool) -> void:
 	if not final_clear:
 		show_banner_message("GATE OPEN   /   Return to the entrance", Color("ffda76"), 4.0)
 		return
-	show_banner_message("YOU WON!", Color.GREEN, 2.5)
+	var win := "YOU WON!"
+	if not UpgradeManager.records.current.is_empty() and not UpgradeManager.rules.legacy:
+		win += "   /   %d points" % roundi(UpgradeManager.rules.frozen.get("base_score",0)*UpgradeManager.rules.percent()/100.0)
+	show_banner_message(win, Color.GREEN, 2.5)
 
 	await get_tree().create_timer(2.5, false).timeout
+	var player = get_tree().get_first_node_in_group("Player")
+	if not player or player.health <= 0:
+		return
+	if not UpgradeManager.dungeon.is_empty():
+		var gate = get_tree().current_scene.get_node("ArenaDoor")
+		gate.overtime_ready = true
+		gate.update_door_visuals()
+		show_banner_message("OVERTIME   /   Interact at the entrance when ready", Color("ffda76"), 5.0)
+		return
+	begin_overtime()
+
+func begin_overtime() -> void:
+	if is_overtime:
+		return
 	show_banner_message("SURVIVE!", Color.RED, 3.0)
 
 	is_overtime = true

@@ -121,9 +121,8 @@ func overtime(manager) -> void:
 	var unclaimed := get_nodes_in_group("OvertimeXP")
 	print("Unclaimed XP stacks ",unclaimed.size(),", equipment ",get_node_count_in_group("FloorWeapons"))
 	check(unclaimed.size() <= 64, "idle XP stacks bounded")
-	var sample = load("res://PerryParry/scenes/xp_shard.tscn").instantiate()
-	var expected: int = sample.xp_amount * 36 * retired
-	sample.free()
+	var expected: int = manager.enemy_xp(manager.ai_level) * retired
+	check(expected == 20 * retired, "flat overtime XP per defeat")
 	var total: int = player.current_xp
 	for shard in unclaimed:
 		total += shard.xp_amount

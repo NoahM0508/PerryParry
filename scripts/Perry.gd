@@ -37,7 +37,7 @@ const CombatEffects = preload("res://PerryParry/scripts/combat_effects.gd")
 @export var parry_whiff_cooldown: float = 0.55
 @export var parry_xp_reward: int = 5
 @export var parries_for_level_two: int = 8
-@export var parries_required_increase: int = 4
+@export var parries_required_increase: int = 6
 
 @export_category("Parry Cone & Aiming")
 @export var base_parry_cone_angle: float = 60.0   ## Full cone width in degrees before upgrades
@@ -51,10 +51,7 @@ const CombatEffects = preload("res://PerryParry/scripts/combat_effects.gd")
 @export_category("Parry Effects")
 ## Changes only ring artwork, not the damage or stun radius.
 @export_range(0.2, 1.0, 0.05) var parry_fx_scale := 0.65
-@export var crit_overload_bonus: float = 0.5
 @export var parry_duplicate_spread_degrees: float = 24.0
-@export var explosive_retaliation_radius: float = 80.0
-@export var shockwave_radius: float = 90.0
 @export var shockwave_push_distance: float = 32.0
 @export var perfect_parry_damage_multiplier: float = 2.5
 
@@ -104,7 +101,7 @@ var current_xp: int = 0
 var xp_to_next_level: int = 100
 var parry_level: int = 1
 var current_parry_xp: int = 0
-var parry_xp_to_next: int = 4
+var parry_xp_to_next: int = 8
 var is_parrying: bool = false
 var parry_cooldown_timer: float = 0.0
 var pending_upgrade_queue: Array[String] = []
@@ -113,6 +110,14 @@ var passive_regen_bank: float = 0.0
 var crit_overload_timer: float = 0.0
 const ECHO_COOLDOWN := 0.6
 var echo_timer := 0.0
+var temp_shield := 0
+var riposte_ready := false
+var quick_timer := 0.0
+var wind_timer := 0.0
+var momentum_timer := 0.0
+var horizon_timer := 0.0
+var horizon_center := Vector2.ZERO
+var wakes: Array[Dictionary] = []
 var shield := 0
 var surge_timer := 0.0
 
@@ -158,6 +163,7 @@ var is_perfect_parry: bool = false
 
 # --- PARRY COMBO STATE ---
 var combo_count: int = 0
+var parry_streak := 0
 var combo_timer: float = 0.0
 var _dash_targets: Dictionary = {}
 var _dash_exceptions: Array[PhysicsBody2D] = []
@@ -169,6 +175,10 @@ func _update_world_health(current: int, maximum: int) -> void:
 	world_health.max_value = maximum
 	world_health.value = current
 	world_health.visible = current > 0 and current < maximum
+
+func get_guard_recovery() -> float:
+	var penalty := 1.4 if "Fragile Guard" in UpgradeManager.rules.mods else 1.0
+	return parry_whiff_cooldown * (1.0 - combat_stats.guard_cut / 100.0) * penalty
 
 func _ready() -> void:
 	Input.joy_connection_changed.connect(_on_pad_changed)
@@ -228,7 +238,7 @@ func _ready() -> void:
 	weapon_holder.weapon_changed.connect(_on_weapon_changed)
 
 	weapon_holder.initialize(self)
-	if UpgradeManager.has_saved_data and UpgradeManager.saved_player_data.has("ammo"):
+	if UpgradeManager.has_saved_data and UpgradeManager.saved_player_data.has("ammo") and not UpgradeManager.saved_player_data.has("weapon_runtime"):
 		var equipped = weapon_holder.get_weapon()
 		if equipped:
 			equipped.current_ammo = mini(UpgradeManager.saved_player_data.ammo, equipped.get_magazine_size())
@@ -245,6 +255,12 @@ func _ready() -> void:
 		hud.visible = true
 	emit_signal("health_changed", health, max_health)
 func _physics_process(delta: float) -> void:
+	quick_timer = maxf(0, quick_timer - delta)
+	wind_timer = maxf(0, wind_timer - delta)
+	momentum_timer = maxf(0, momentum_timer - delta)
+	if horizon_timer > 0:
+		pull_vortex_projectiles(minf(delta, horizon_timer), true)
+		horizon_timer -= delta
 	echo_timer = maxf(0.0, echo_timer - delta)
 	surge_timer = maxf(0.0, surge_timer - delta)
 	# Dash Timer Logic
@@ -252,6 +268,8 @@ func _physics_process(delta: float) -> void:
 		dash_timer -= delta
 		if dash_timer <= 0.0:
 			is_dashing = false
+			if combat_stats.wind_guard > 0:
+				wind_timer = 0.8
 			if UpgradeManager.build_index == UpgradeManager.Build.RUNNER:
 				surge_timer = combat_stats.surge_duration
 				PixelFX.burst(self, global_position, PixelFX.HIT, 32, Color("ffc158"))
@@ -259,7 +277,7 @@ func _physics_process(delta: float) -> void:
 			modulate.a = 1.0
 
 	if dash_cooldown_timer > 0.0:
-		dash_cooldown_timer -= delta
+		dash_cooldown_timer = maxf(0.0, dash_cooldown_timer - delta)
 
 	if invincibility_timer > 0.0:
 		invincibility_timer -= delta
@@ -267,9 +285,9 @@ func _physics_process(delta: float) -> void:
 			modulate.a = 1.0
 
 	if parry_cooldown_timer > 0.0:
-		parry_cooldown_timer -= delta
+		parry_cooldown_timer = maxf(0.0, parry_cooldown_timer - delta)
 	if crit_overload_timer > 0.0:
-		crit_overload_timer -= delta
+		crit_overload_timer = maxf(0.0, crit_overload_timer - delta)
 
 	# Track how long parry has been active (for sweet spot window detection)
 	if is_parrying:
@@ -280,7 +298,7 @@ func _physics_process(delta: float) -> void:
 
 	# Combo timer decay
 	if combo_timer > 0.0:
-		combo_timer -= delta
+		combo_timer = maxf(0.0, combo_timer - delta)
 		if combo_timer <= 0.0:
 			combo_count = 0
 
@@ -294,7 +312,8 @@ func _physics_process(delta: float) -> void:
 
 	# Dash Input
 	var dash_pressed: bool = Input.is_action_just_pressed("L_Shift")
-	if dash_pressed and not is_dashing and dash_cooldown_timer <= 0.0:
+	# Parry starts on the input event, so it wins a same-tick tie without spending dash.
+	if dash_pressed and not is_parrying and not is_dashing and dash_cooldown_timer <= 0.0:
 		if input_direction.length_squared() > 0.0:
 			start_dash(input_direction)
 		elif last_direction.length_squared() > 0.0:
@@ -307,7 +326,13 @@ func _physics_process(delta: float) -> void:
 		if surge_timer > 0.0:
 			speed_bonus *= 1.25
 		if combat_stats.is_berserking(health, max_health):
-			speed_bonus *= 1.35
+			speed_bonus *= 1.2 + 0.05 * combat_stats.rank("berserker")
+		if momentum_timer > 0:
+			speed_bonus *= 1.0 + combat_stats.momentum_speed / 100.0
+		if combat_stats.reload_move > 0:
+			var gun = weapon_holder.get_weapon()
+			if gun and gun.is_reloading:
+				speed_bonus *= 1.0 + combat_stats.reload_move / 100.0
 		velocity = input_direction * combat_stats.get_move_speed() * speed_bonus
 
 	var previous_position := global_position
@@ -326,6 +351,8 @@ func _physics_process(delta: float) -> void:
 		var angle := -dash_particles.global_rotation_degrees
 		dust.angle_min = angle
 		dust.angle_max = angle
+	if not wakes.is_empty():
+		tick_wakes(delta)
 	if is_dashing and combat_stats.has_dash_strike:
 		process_dash_strike(previous_position, global_position)
 
@@ -342,7 +369,7 @@ func _physics_process(delta: float) -> void:
 				anim.play("Idle")
 
 
-	if Input.is_action_pressed("Left Click"):
+	if Input.is_action_pressed("Left Click") and not (is_in_group("PracticePlayer") and get_viewport().gui_get_hovered_control() is BaseButton):
 		weapon_holder.fire()
 	if Input.is_action_just_pressed("Reload"):
 		weapon_holder.reload()
@@ -354,7 +381,9 @@ func start_dash(direction: Vector2) -> void:
 	_dash_targets.clear()
 	is_dashing = true
 	dash_timer = dash_duration
-	dash_cooldown_timer = dash_cooldown
+	dash_cooldown_timer = dash_cooldown * (1.0 - combat_stats.dash_cut / 100.0)
+	if combat_stats.wake_slow > 0:
+		wakes.append({"start": global_position, "end": global_position, "time": 0.6 + 0.15 * combat_stats.rank("slipstream_wake")})
 	var protection := invincibility_duration + (0.1 if combat_stats.has_dash_strike else 0.0)
 	invincibility_timer = maxf(invincibility_timer, protection)
 	last_direction = direction.normalized() if direction.length_squared() > 0.0 else last_direction
@@ -364,10 +393,11 @@ func start_dash(direction: Vector2) -> void:
 	anim.play("Dash")
 	if MusicManager.can_play() and audio_dash.stream: audio_dash.play()
 
-	emit_signal("dash_started", dash_cooldown)
+	emit_signal("dash_started", dash_cooldown_timer)
 
-func take_damage(amount: int) -> void:
-	if god_mode or invincibility_timer > 0.0 or health <= 0:
+func take_damage(amount: int, source := "Hazard") -> void:
+	UpgradeManager.saves.quiet = 0
+	if god_mode or is_in_group("PracticePlayer") or invincibility_timer > 0.0 or health <= 0:
 		return
 
 	var effective_evasion: float = combat_stats.get_effective_evasion_chance()
@@ -375,7 +405,13 @@ func take_damage(amount: int) -> void:
 		_show_evasion()
 		return
 
-	var final_damage: int = max(0, amount - combat_stats.armor_rating)
+	var protection := combat_stats.guard_defense if is_parrying else 0.0
+	if wind_timer > 0:
+		protection = maxf(protection, combat_stats.wind_guard)
+	var final_damage := roundi(maxi(0, amount - combat_stats.armor_rating) * (1.0 - protection / 100.0))
+	var absorbed := mini(final_damage, temp_shield)
+	temp_shield -= absorbed
+	final_damage -= absorbed
 	UpgradeManager.records.block(maxi(0, amount - final_damage))
 	if final_damage <= 0:
 		return
@@ -390,6 +426,7 @@ func take_damage(amount: int) -> void:
 			return
 
 	PixelFX.burst(self, global_position, PixelFX.HIT, 44, Color("ff837e"))
+	UpgradeManager.records.hurt(mini(health, final_damage), source, UpgradeManager.dungeon_time)
 	health = max(0, health - final_damage)
 	invincibility_timer = invincibility_duration
 	modulate.a = 0.6
@@ -448,7 +485,7 @@ func has_crit_overload_bonus() -> bool:
 	return combat_stats.has_crit_overload and crit_overload_timer > 0.0
 
 func get_crit_overload_bonus() -> float:
-	return crit_overload_bonus if has_crit_overload_bonus() else 0.0
+	return combat_stats.crit_bonus if has_crit_overload_bonus() else 0.0
 
 func die() -> void:
 	UpgradeManager.records.finish(UpgradeManager, self, true)
@@ -475,15 +512,14 @@ func show_game_over_screen() -> void:
 	var screen := preload("res://PerryParry/scripts/game_over_screen.gd").new()
 	get_tree().current_scene.add_child(screen)
 
-func pick_up_weapon(weapon_stats: Resource) -> bool:
-	for i in range(weapon_inventory.MAX_SLOTS):
-		if weapon_inventory.slots[i] == null:
-			weapon_inventory.equip_weapon(weapon_stats, i)
-			print("Equipped new weapon!")
-			return true
-	
-	print("Inventory is full!")
-	return false
+func pick_up_weapon(weapon_stats: Resource, runtime: Dictionary = {}) -> bool:
+	var slot := weapon_inventory.equipped_slot
+	if weapon_inventory.slots[slot] != null:
+		slot = weapon_inventory.slots.find(null)
+	if slot < 0 or not weapon_stats:
+		return false
+	weapon_inventory.equip_weapon(weapon_stats, slot, runtime)
+	return true
 
 # Hooks up the new weapon's signals dynamically when WeaponHolder creates it
 func _on_weapon_changed(new_weapon: Node2D) -> void:
@@ -520,6 +556,7 @@ func drop_active_weapon() -> void:
 		var drop = floor_weapon_scene.instantiate()
 		drop.global_position = global_position
 		drop.stats = active_stats
+		drop.runtime_state = weapon_holder.get_weapon().snapshot_runtime()
 			
 		get_tree().current_scene.add_child(drop)
 
@@ -528,6 +565,7 @@ func drop_active_weapon() -> void:
 		print("Dropped weapon!")
 
 func execute_parry() -> void:
+	UpgradeManager.records.count("attempts")
 	is_parrying = true
 	parried_in_current_window = false
 	parry_active_timer = 0.0
@@ -538,7 +576,7 @@ func execute_parry() -> void:
 	parry_hitbox.set_deferred("monitoring", true)
 
 	anim.modulate = Color(1.0, 0.45, 0.45)
-	emit_signal("parry_started", parry_whiff_cooldown)
+	emit_signal("parry_started", get_guard_recovery())
 
 	# Activate the procedural arc visual
 	if parry_arc_visual and parry_arc_visual.has_method("activate"):
@@ -568,7 +606,7 @@ func execute_parry() -> void:
 
 	# --- WHIFF PENALTY: If nothing was parried, apply the long cooldown ---
 	if not parried_in_current_window:
-		parry_cooldown_timer = parry_whiff_cooldown
+		parry_cooldown_timer = get_guard_recovery()
 		if health > 0 and MusicManager.can_play() and audio_whiff.stream:
 			audio_whiff.play()
 	# If something WAS parried, cooldown was already reset to 0.0 inside the
@@ -640,7 +678,7 @@ func check_active_parry_cone() -> void:
 func try_parry_projectile(area: Area2D) -> bool:
 	if not is_parrying or area.is_queued_for_deletion():
 		return false
-	if area == parry_hitbox:
+	if area == parry_hitbox or (area is Boulder and not area.core):
 		return false
 	if area.get("is_parried") == true or area.get("is_duplicate") == true:
 		return false
@@ -672,6 +710,7 @@ func counter_charge(boss: Node2D) -> bool:
 	return true
 
 func _reward_parry(area: Area2D, original_shooter) -> void:
+	UpgradeManager.saves.quiet = 0
 	UpgradeManager.records.parry(is_perfect_parry, combo_count)
 	_class_parry(area)
 	var contact: Vector2 = area.global_position if area else original_shooter.global_position
@@ -679,6 +718,7 @@ func _reward_parry(area: Area2D, original_shooter) -> void:
 		42 if is_perfect_parry else 32, Color("ffe282") if is_perfect_parry else Color("83faff"), 0.22)
 	apply_parry_success_effects(area, original_shooter)
 	if not parried_in_current_window:
+		UpgradeManager.records.count("catches")
 		_shake_camera()
 		preload("res://PerryParry/scripts/combat_effects.gd").hitstop(get_tree())
 
@@ -688,6 +728,8 @@ func _reward_parry(area: Area2D, original_shooter) -> void:
 	parry_cooldown_timer = 0.0
 
 	var parry_xp_gained: int = 1 + max(0, combat_stats.parry_accuracy_level - 10)
+	if parry_streak % 5 == 0:
+		parry_xp_gained += 1
 	if is_perfect_parry:
 		parry_xp_gained += 1
 	gain_parry_xp(parry_xp_gained)
@@ -754,17 +796,54 @@ func parry_path_is_clear(from: Vector2, to: Vector2) -> bool:
 	query.hit_from_inside = true
 	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
-func pull_vortex_projectiles(delta: float) -> void:
+func tick_wakes(delta: float) -> void:
+	var width := 30.0 if combat_stats.active("Tempest Dash") else 25.0
+	if is_dashing:
+		wakes.back().end = global_position
+	for i in range(wakes.size() - 1, -1, -1):
+		var trail := wakes[i]
+		trail.time -= delta
+		if trail.time <= 0:
+			wakes.remove_at(i)
+			continue
+		for group in ["Enemies", "Projectiles"]:
+			for target in get_tree().get_nodes_in_group(group):
+				if target.get("wake_timer") == null or (group == "Projectiles" and not target.is_hostile_to(self)):
+					continue
+				var point: Vector2 = trail.start
+				if trail.start != trail.end:
+					point = Geometry2D.get_closest_point_to_segment(target.global_position, trail.start, trail.end)
+				if point.distance_to(target.global_position) <= width and parry_path_is_clear(point, target.global_position):
+					target.wake_timer = 2.0 * delta
+					target.wake_fraction = (combat_stats.wake_slow if group == "Enemies" else combat_stats.wake_shots) / 100.0
+
+func empty_blast() -> void:
+	var radius := 56 + 8 * combat_stats.rank("volatile_mag")
+	damage_nearby_enemies(global_position, radius, roundi(combat_stats.volatile_damage), false, "Volatile Mag")
+	spawn_vfx_ring(global_position, radius * parry_fx_scale, Color.ORANGE)
+	if combat_stats.active("Flash Reload"):
+		for shot in get_tree().get_nodes_in_group("Projectiles"):
+			if shot is Projectile and shot.is_hostile_to(self) and global_position.distance_to(shot.global_position) <= radius:
+				shot.finish()
+
+func pull_vortex_projectiles(delta: float, mini_pull := false) -> void:
 	if not combat_stats.has_bullet_vortex:
 		return
-	var destination := global_position + parry_aim_direction * parry_range * 0.65
+	var origin := horizon_center if mini_pull else global_position
+	var destination := origin if mini_pull else origin + parry_aim_direction * parry_range * 0.65
+	var reach := 120.0 if mini_pull else combat_stats.vortex_reach
+	var speed := 120.0 if mini_pull else combat_stats.vortex_speed
 	for bullet in get_tree().get_nodes_in_group("Projectiles"):
 		if not bullet.has_method("is_hostile_to") or not bullet.is_hostile_to(self):
 			continue
-		if bullet.global_position.distance_to(global_position) > combat_stats.vortex_reach:
+		if bullet is Boulder and not bullet.core:
 			continue
-		var next: Vector2 = bullet.global_position.move_toward(destination, 480.0 * delta)
-		if parry_path_is_clear(global_position, bullet.global_position) and parry_path_is_clear(bullet.global_position, next):
+		if bullet.global_position.distance_to(origin) > reach:
+			continue
+		var next: Vector2 = bullet.global_position.move_toward(destination, speed * delta)
+		if parry_path_is_clear(origin, bullet.global_position) and parry_path_is_clear(bullet.global_position, next):
+			if combat_stats.active("Event Horizon"):
+				bullet.apply_chronoshift(combat_stats.slow_duration, combat_stats.slow_fraction)
 			bullet.global_position = next
 
 func ignore_dash_enemies() -> void:
@@ -788,13 +867,18 @@ func process_dash_strike(from: Vector2, to: Vector2) -> void:
 		if point.distance_to(enemy.global_position) > 30.0 or not parry_path_is_clear(point, enemy.global_position):
 			continue
 		_dash_targets[id] = true
-		CombatEffects.deal_damage(enemy, combat_stats.scale_damage(combat_stats.dash_damage), self)
+		var power := combat_stats.scale_damage(combat_stats.dash_damage)
+		var wake = enemy.get("wake_timer")
+		if combat_stats.active("Tempest Dash") and wake != null and wake > 0:
+			power *= 1.5
+		CombatEffects.deal_damage(enemy, power, self, "Dash Strike")
 		if enemy.has_method("apply_vulnerable"):
-			enemy.apply_vulnerable(3.0)
+			enemy.apply_vulnerable(3.0, combat_stats.dash_exposure)
 		if enemy is CharacterBody2D:
 			enemy.move_and_collide(last_direction * 32.0)
 
 func increment_combo() -> void:
+	parry_streak = parry_streak + 1 if combo_timer > 0.0 else 1
 	combo_count = min(combo_count + 1, combo_max_stacks)
 	combo_timer = combo_timeout
 	spawn_combo_popup()
@@ -829,6 +913,15 @@ func get_combo_damage_multiplier() -> float:
 	## Returns the current combo damage bonus as a multiplier (1.0 = no bonus).
 	return 1.0 + (combo_count * combo_damage_per_stack)
 
+func grant_free_level(parry: bool) -> void:
+	if health <= 0:
+		return
+	# Award the entire threshold to preserve progress already earned.
+	if parry:
+		gain_parry_xp(parry_xp_to_next)
+	else:
+		gain_xp(xp_to_next_level)
+
 func gain_xp(amount: int) -> void:
 	current_xp += amount
 	while current_xp >= xp_to_next_level:
@@ -838,7 +931,7 @@ func gain_xp(amount: int) -> void:
 func level_up() -> void:
 	player_level += 1
 	current_xp -= xp_to_next_level
-	xp_to_next_level = int(xp_to_next_level * 1.15)
+	xp_to_next_level = 20 * mini(36, 5 + floori((player_level - 1) * 0.8))
 
 	pending_upgrade_queue.append("player")
 
@@ -889,7 +982,7 @@ func gain_parry_xp(amount: int) -> void:
 func parry_level_up() -> void:
 	parry_level += 1
 	current_parry_xp -= parry_xp_to_next
-	parry_xp_to_next += parries_required_increase + (parry_level * 2)
+	parry_xp_to_next += parries_required_increase
 
 	pending_upgrade_queue.append("parry")
 
@@ -918,12 +1011,21 @@ func deflect_projectile(bullet: Area2D) -> void:
 
 	# --- COMBO DAMAGE BONUS ---
 	var damage_mult: float = get_combo_damage_multiplier() * (1.0 + accuracy_level * 0.2)
+	damage_mult *= 1.0 + combat_stats.counter_damage / 100.0
+	if bullet is Projectile:
+		bullet.push_distance = combat_stats.counter_push
+		bullet.shatter_bonus = combat_stats.shatter_bonus / 100.0
+		bullet.shatter_duration = 2.0 + 0.2 * combat_stats.rank("shatter_guard")
+		bullet.prism = combat_stats.active("Prism Ricochet")
+		if bullet.prism:
+			bullet.ricochet_remaining += 1
 	if bullet.get("speed") != null:
 		bullet.speed *= 1.0 + accuracy_level * 0.25
 	if bullet.get("piercing_remaining") != null:
 		bullet.piercing_remaining += CombatStats.roll_count(combat_stats.piercing_bonus)
 	if bullet.get("ricochet_remaining") != null:
-		bullet.ricochet_remaining += CombatStats.roll_count(combat_stats.ricochet_bonus)
+		bullet.ricochet_remaining = mini(5, bullet.ricochet_remaining + CombatStats.roll_count(combat_stats.ricochet_bonus))
+		bullet.bounce_bonus = combat_stats.bounce_bonus
 	if bullet.get("shrapnel_count") != null:
 		bullet.shrapnel_count = combat_stats.get_shrapnel_count()
 		bullet.shrapnel_fraction = combat_stats.get_shrapnel_fraction()
@@ -942,17 +1044,27 @@ func deflect_projectile(bullet: Area2D) -> void:
 		bullet.damage = roundi(combat_stats.scale_damage(bullet.damage) * damage_mult)
 
 func apply_parry_success_effects(bullet: Area2D, original_shooter) -> void:
+	if bullet and combat_stats.riposte_damage > 0:
+		riposte_ready = true
+	if combat_stats.active("Event Horizon"):
+		horizon_timer = 0.3
+		horizon_center = global_position
+	if combat_stats.momentum_speed > 0:
+		momentum_timer = 1.5
+		dash_cooldown_timer = maxf(0, dash_cooldown_timer - combat_stats.dash_refund)
+	temp_shield = mini(25, temp_shield + roundi(combat_stats.temp_gain))
 	if combat_stats.kinetic_battery > 0:
 		var weapon = weapon_holder.get_weapon()
 		if is_instance_valid(weapon):
 			weapon.restore_ammo(CombatStats.roll_count(combat_stats.kinetic_battery))
+			weapon.reduce_fire_cooldown(0.05 * combat_stats.rank("kinetic_battery"))
 	if combat_stats.has_chronoshift:
 		for enemy in get_tree().get_nodes_in_group("Enemies"):
 			if enemy.global_position.distance_to(global_position) <= 240.0:
-				enemy.apply_chronoshift(combat_stats.slow_duration)
+				enemy.apply_chronoshift(combat_stats.slow_duration, combat_stats.slow_fraction)
 		for projectile in get_tree().get_nodes_in_group("Projectiles"):
 			if projectile.global_position.distance_to(global_position) <= 240.0 and projectile.has_method("apply_chronoshift"):
-				projectile.apply_chronoshift(combat_stats.slow_duration)
+				projectile.apply_chronoshift(combat_stats.slow_duration, combat_stats.slow_fraction)
 	if combat_stats.has_crit_overload:
 		crit_overload_timer = combat_stats.crit_duration
 	if combat_stats.heal_on_deflect > 0.0:
@@ -961,11 +1073,22 @@ func apply_parry_success_effects(bullet: Area2D, original_shooter) -> void:
 		var origin: Vector2 = bullet.global_position if is_instance_valid(bullet) else global_position
 		if is_instance_valid(original_shooter) and original_shooter is Node2D:
 			origin = original_shooter.global_position
-		damage_nearby_enemies(origin, explosive_retaliation_radius, combat_stats.retaliation_damage, false)
-		spawn_vfx_ring(origin, explosive_retaliation_radius * parry_fx_scale, Color(1.0, 0.35, 0.1, 0.75))
-	if combat_stats.has_shockwave:
-		damage_nearby_enemies(global_position, shockwave_radius, combat_stats.wave_damage, true)
-		spawn_vfx_ring(global_position, shockwave_radius * parry_fx_scale, Color(0.1, 0.75, 1.0, 0.75))
+		damage_nearby_enemies(origin, combat_stats.blast_radius, combat_stats.retaliation_damage, false, "Explosive Retaliation")
+		spawn_vfx_ring(origin, combat_stats.blast_radius * parry_fx_scale, Color(1.0, 0.35, 0.1, 0.75))
+	var feedback := is_perfect_parry and combat_stats.feedback_damage > 0
+	var merged := feedback and combat_stats.active("Bastion Pulse")
+	if feedback:
+		var radius := 64.0 + 8 * combat_stats.rank("aegis_feedback")
+		var power := roundi(combat_stats.feedback_damage)
+		if merged:
+			radius = maxf(radius, combat_stats.wave_radius) + 24
+			power += combat_stats.wave_damage
+		var label := "Bastion Pulse" if merged else "Aegis Feedback"
+		damage_nearby_enemies(global_position, radius, power, merged, label, true)
+		spawn_vfx_ring(global_position, radius * parry_fx_scale, Color.CYAN)
+	if combat_stats.has_shockwave and not merged:
+		damage_nearby_enemies(global_position, combat_stats.wave_radius, combat_stats.wave_damage, true, "Shockwave")
+		spawn_vfx_ring(global_position, combat_stats.wave_radius * parry_fx_scale, Color(0.1, 0.75, 1.0, 0.75))
 
 func spawn_vfx_ring(center_pos: Vector2, target_radius: float, color: Color) -> void:
 	var sheet := PixelFX.FIRE if color.r > color.b else PixelFX.SHOCK
@@ -979,7 +1102,7 @@ func spawn_duplicate_parry_bullets(bullet: Area2D, base_direction: Vector2) -> v
 	if scene_root == null:
 		return
 
-	var count: int = combat_stats.duplication_count
+	var count := CombatStats.roll_count(combat_stats.duplication_count)
 	var spread_rad: float = deg_to_rad(parry_duplicate_spread_degrees)
 	for i in range(count):
 		var angle: float = (float(i + 1) / float(count + 1) - 0.5) * spread_rad
@@ -993,7 +1116,7 @@ func spawn_duplicate_parry_bullets(bullet: Area2D, base_direction: Vector2) -> v
 		copy.shooter = self
 		CombatEffects.spawn_projectile(copy, scene_root, bullet.global_position)
 
-func damage_nearby_enemies(origin: Vector2, radius: float, amount: int, push: bool) -> void:
+func damage_nearby_enemies(origin: Vector2, radius: float, amount: int, push: bool, source := "Parry chain", interrupt := false) -> void:
 	var scene_root = get_tree().current_scene
 	if scene_root == null:
 		return
@@ -1004,15 +1127,30 @@ func damage_nearby_enemies(origin: Vector2, radius: float, amount: int, push: bo
 		if node.global_position.distance_to(origin) > radius:
 			continue
 
-		CombatEffects.deal_damage(node, combat_stats.scale_damage(amount), self)
+		var warned: bool = interrupt and node.get("attack_warning") != null and node.attack_warning.visible
+		if warned and not push:
+			node.apply_stun(0.1)
+		CombatEffects.deal_damage(node, combat_stats.scale_damage(amount), self, source)
 		if push and node.has_method("apply_stun"):
 			node.apply_stun(1.5)
+			if warned and not node.attack_warning.visible:
+				if UpgradeManager.build_index == UpgradeManager.Build.GUARDIAN:
+					shield = mini(combat_stats.shield_capacity, shield + 3)
+				else:
+					heal(4)
 		if push and node is CharacterBody2D:
 			var direction: Vector2 = origin.direction_to(node.global_position)
 			if direction.length_squared() > 0.0:
 				node.move_and_collide(direction.normalized() * shockwave_push_distance)
 
 func reset_class_ability() -> void:
+	temp_shield = 0
+	riposte_ready = false
+	quick_timer = 0
+	wind_timer = 0
+	momentum_timer = 0
+	horizon_timer = 0
+	wakes.clear()
 	shield = 0
 	echo_timer = 0.0
 	surge_timer = 0.0
@@ -1025,6 +1163,12 @@ func rebuild_stats():
 	if upgrades:
 		UpgradeManager.apply_all_upgrades(upgrades, combat_stats)
 
+	if combat_stats.temp_gain <= 0:
+		temp_shield = 0
+	if combat_stats.riposte_damage <= 0:
+		riposte_ready = false
+	if combat_stats.wake_slow <= 0:
+		wakes.clear()
 	max_health = combat_stats.get_max_health()
 	move_speed = combat_stats.get_move_speed()
 

@@ -83,6 +83,8 @@ func run() -> void:
 		for shot in get_nodes_in_group("Projectiles"):
 			shot.finish()
 		await process_frame
+	await squad_test(manager)
+	manager.reset_run_state()
 	change_scene_to_file("res://PerryParry/scenes/boss_arena.tscn")
 	await scene_changed
 	var director = current_scene.get_node("RunDirector")
@@ -106,3 +108,63 @@ func run() -> void:
 		quit(1)
 	else:
 		root.get_node("MusicManager").request_quit()
+
+func squad_test(manager) -> void:
+	manager.reset_run_state()
+	manager.dungeon = {"seed":8, "seals":{}}
+	manager.return_door_id = 1
+	change_scene_to_file("res://PerryParry/scenes/arena_room_1.tscn")
+	await scene_changed
+	var director = current_scene.get_node("RunDirector")
+	var gate = current_scene.get_node("ArenaDoor")
+	var player = current_scene.get_node("Perry")
+	director.wave_enemy_counts.assign([5])
+	await create_timer(1.1).timeout
+	check(director.active_wave_enemies.is_empty(), "no initial pileup")
+	check(director._spawn_delay(0) < director._spawn_delay(1), "an empty arena refills fastest")
+	for i in 5:
+		director._on_spawn_timer_timeout()
+		await process_frame
+		await process_frame
+		if i == 0:
+			check(director.spawn_timer.wait_time < director.spawn_interval, "sparse wave accelerates")
+		if i == 2:
+			check(director.spawn_timer.wait_time > director.spawn_interval, "crowded wave slows")
+	check(director.active_wave_enemies.size() == 4 and director.enemies_spawned_in_wave == 4, "cap does not consume spawn budget")
+	for foe in director.active_wave_enemies.duplicate():
+		foe.die()
+	director._on_spawn_timer_timeout()
+	await process_frame
+	await process_frame
+	director.active_wave_enemies.back().die()
+	var shard = load("res://PerryParry/scenes/xp_shard.tscn").instantiate()
+	shard.position = Vector2(900,500)
+	shard.xp_amount = 7
+	current_scene.add_child(shard)
+	await create_timer(0.2).timeout
+	check(not gate.is_unlocked and not director.arena_completed, "wait for delayed drops")
+	await create_timer(0.45).timeout
+	check(player.player_level == 2 and player.current_xp == 7, "all five delayed drops and loose XP collected once")
+	check(player.upgrade_in_progress and not gate.is_unlocked, "upgrade before exit")
+	var screen = get_first_node_in_group("UpgradeScreen")
+	if screen:
+		for i in 120:
+			if screen.state == screen.State.CHOOSING:
+				break
+			await process_frame
+		screen.skip_button.pressed.emit()
+		for i in 120:
+			if gate.is_unlocked:
+				break
+			await process_frame
+	check(gate.is_unlocked and manager.band_waves == 1, "upgrade resolved before single clear")
+	manager.reset_run_state()
+	manager.dungeon = {"seed":8, "seals":{}}
+	manager.return_door_id = 2
+	change_scene_to_file("res://PerryParry/scenes/arena_room_1.tscn")
+	await scene_changed
+	director = current_scene.get_node("RunDirector")
+	player = current_scene.get_node("Perry")
+	player.take_damage(999)
+	director.on_all_waves_completed()
+	check(not director.arena_completed and manager.dungeon.seals.is_empty() and get_nodes_in_group("DungeonSites").is_empty(), "no posthumous rewards")

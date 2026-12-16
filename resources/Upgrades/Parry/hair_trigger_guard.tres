@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UpgradeData" format=3]
+
+[ext_resource type="Script" path="res://PerryParry/scripts/UpgradeData.gd" id="1"]
+[ext_resource type="Texture2D" path="res://PerryParry/assets/Icons/ParryDur.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "hair_trigger_guard"
+title = "Hair-Trigger Guard"
+description = "Recover faster after a missed guard."
+type = 1
+icon = ExtResource("2")
+max_level = 5
+repeatable = true
+increase_amount = 8
+rarity_step = 1.6
+bonus_suffix = "% recovery cut"
+stat_name = "hair_trigger_guard"

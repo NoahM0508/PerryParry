@@ -32,6 +32,16 @@ h1 { position:absolute; inset:0 2%; display:grid; grid-template-columns:34% 34%;
 .title footer { border-top:1px solid #343434; color:#bebebe; font-size:14px; min-height:clamp(56px,8vh,80px) }
 .notes { gap:12px }
 .notes span { color:#646464 }
+.title footer { display:grid; grid-template-columns:1fr auto 1fr }
+.title footer .tools { justify-self:end }
+.title footer .notes { justify-self:start }
+@media(max-width:560px) {
+  .notes { font-size:0; gap:0 }
+  .notes span { font-size:0 }
+  .notes::before { content:'Changelog'; font-size:12px }
+  .notes svg { margin-left:4px }
+  .title footer .tools { gap:0 }
+}
 .tools { gap:10px; margin-right:-12px }
 .launching h1,.launching .start { opacity:0; transition:opacity .3s }
 .launching nav,.launching footer { pointer-events:none }

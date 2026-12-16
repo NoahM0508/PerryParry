@@ -32,6 +32,16 @@ func move_to(point: Vector2) -> void:
 	camera.reset_smoothing()
 	camera.force_update_scroll()
 
+func check_detail_budget() -> void:
+	var terrain = lights.terrain
+	check(terrain.trim.get_child_count() > 1, "trim is spatially partitioned")
+	check(terrain.get_node("FloorProps").get_child_count() > 1, "props are spatially partitioned")
+	if DisplayServer.get_name() != "headless":
+		# One room should never submit the whole maze (formerly >2,000 WebGL calls).
+		var draws := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		check(draws > 0 and draws < 500, "visible room draw budget: %d" % draws)
+		print("Room draw calls: ", draws)
+
 func run() -> void:
 	AudioServer.set_bus_mute(0,true)
 	settings = root.get_node("SettingsManager")
@@ -58,6 +68,7 @@ func run() -> void:
 	check(lights.terrain.torches.size() > 0, "sconces")
 	move_to(maze.tiles.map_to_local(maze.rooms[Vector2i.ZERO].center))
 	await capture("start")
+	check_detail_budget()
 	var point: Vector2 = lights.terrain.torches[0]
 	move_to(lights.to_global(point) + Vector2(0,78))
 	await capture("lit")
@@ -81,6 +92,7 @@ func run() -> void:
 	move_to(maze.tiles.map_to_local(chest_id) + Vector2(0,42))
 	check(get_node_count_in_group("Treasure") == before + 1, "vault added")
 	await capture("treasure")
+	check_detail_budget()
 	for chest in get_nodes_in_group("Treasure"):
 		if chest.room_id == chest_id:
 			chest._open(player)

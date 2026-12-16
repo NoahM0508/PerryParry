@@ -48,7 +48,7 @@ func _draw() -> void:
 	for cell: Vector2i in run.get("places", {}):
 		var kind: String = run.places[cell]
 		var here := (origin + Vector2(cell)*unit).floor()
-		var done: bool = run.elite_dead.has(cell) or run.blessings.has(kind) or (kind == "merchant" and run.sold.size() == 3)
+		var done: bool = run.elite_dead.has(cell) or run.blessings.has(kind) or (kind == "merchant" and run.sold.size() == preload("res://PerryParry/scripts/dungeon_site.gd").COST.size())
 		var tint: Color = {"merchant":Color("ffdb70"), "ember":Color("ff985b"), "stone":Color("81e9fc")}.get(kind, Color("ff7192"))
 		if done:
 			tint = Color("ada6bf")

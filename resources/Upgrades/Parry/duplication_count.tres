@@ -11,4 +11,5 @@ description = "Fires additional copies of the parried bullet in a spread pattern
 type = 1
 icon = ExtResource("1_y26q1")
 stat_name = "duplication_count"
+rarity_step = 0.5
 metadata/_custom_type_script = "uid://ddvlfj2nro4gv"

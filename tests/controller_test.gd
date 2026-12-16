@@ -79,15 +79,83 @@ func run() -> void:
 	player._on_pad_changed(0,false)
 	check(player.stick_aim == Vector2.ZERO, "disconnect clears aim")
 	var slot = player.weapon_inventory.equipped_slot
+	var before_swap: Dictionary = weapon.snapshot_runtime()
 	press(JOY_BUTTON_Y)
 	check(slot != player.weapon_inventory.equipped_slot, "one swap per press")
+	press(JOY_BUTTON_Y)
+	weapon = player.weapon_holder.get_weapon()
+	check(weapon.snapshot_runtime() == before_swap and not weapon.can_fire(), "swap preserves magazine, cooldown and reload")
 	stick(JOY_AXIS_LEFT_X,1.0)
 	await physics_frame
 	await physics_frame
 	check(player.velocity.x > 0, "left stick movement")
 	stick(JOY_AXIS_LEFT_X,0.0)
+	await test_inventory(player)
+	await test_defense(player)
 	print("Controller failures: ", failures)
 	if failures:
 		quit(1)
 	else:
 		root.get_node("MusicManager").request_quit()
+
+func test_inventory(player: Node) -> void:
+	var manager = root.get_node("UpgradeManager")
+	var holder = player.weapon_holder
+	var inventory = player.weapon_inventory
+	var original = holder.get_weapon()
+	var stats = original.stats
+	var dropped: Dictionary = original.snapshot_runtime()
+	press(JOY_BUTTON_DPAD_DOWN)
+	manager.save_current_scene_state(current_scene)
+	manager.restore_current_scene_state(current_scene)
+	press(JOY_BUTTON_Y)
+	for i in 5:
+		await process_frame
+	press(JOY_BUTTON_DPAD_UP)
+	for i in 2:
+		await process_frame
+	var gun = holder.get_weapon()
+	check(gun != null and inventory.equipped_slot == 1 and inventory.slots[0] == null, "drop, swap and pick up into active empty slot")
+	if not gun:
+		return
+	check(gun.current_ammo == dropped.ammo and gun.is_reloading and not gun.can_shoot, "pickup keeps both timers and ammo")
+	check(absf(gun.reload_timer.time_left - dropped.reload_left) < 0.06, "pickup resumes rather than restarts reload")
+	check(player.pick_up_weapon(stats), "second copy fits in reserve")
+	press(JOY_BUTTON_Y)
+	var reserve = holder.get_weapon()
+	check(reserve.current_ammo == reserve.get_magazine_size() and reserve.can_fire(), "identical stats do not share runtime")
+	holder.fire()
+	var saved: Array = holder.snapshot_runtime()
+	check(saved[0].fire_left > 0 and saved[0].reload_left == 0 and saved[1].reload_left > 0, "snapshot captures both weapons independently")
+	for i in 12:
+		press(JOY_BUTTON_Y)
+		holder.fire()
+	check(holder.snapshot_runtime() == saved, "rapid swap and shoot cannot bypass cooldown or reload")
+	inventory.restore_runtime(saved)
+	inventory.equipped_weapon_changed.emit()
+	check(holder.snapshot_runtime() == saved, "two-slot snapshot round trip")
+	manager.save_player_state(player)
+	inventory.equip_weapon(null, 0)
+	inventory.equip_weapon(null, 1)
+	manager.restore_player_state(player)
+	check(holder.snapshot_runtime() == saved, "scene restore preserves both magazines and active timers")
+	press(JOY_BUTTON_Y)
+	gun = holder.get_weapon()
+	await create_timer(dropped.reload_left + 0.1).timeout
+	check(gun.can_fire() and gun.current_ammo == gun.get_magazine_size(), "resumed reload finishes and unblocks firing")
+	holder.fire()
+	check(is_equal_approx(gun.fire_timer.wait_time, 1.0 / gun.get_fire_rate()), "restored timers do not shorten the next fire interval")
+
+func test_defense(player: Node) -> void:
+	for parry_first in [false, true]:
+		press(JOY_BUTTON_LEFT_SHOULDER if parry_first else JOY_BUTTON_B)
+		press(JOY_BUTTON_B if parry_first else JOY_BUTTON_LEFT_SHOULDER)
+		await physics_frame
+		await physics_frame
+		check(player.is_parrying and not player.is_dashing and player.dash_cooldown_timer <= 0.0, "parry wins same-tick tie in both orders")
+		await create_timer(player.get_parry_window() + player.parry_whiff_cooldown + 0.1).timeout
+	press(JOY_BUTTON_B)
+	await physics_frame
+	await physics_frame
+	press(JOY_BUTTON_LEFT_SHOULDER)
+	check(player.is_dashing and not player.is_parrying, "parry cannot overlap a dash already underway")

@@ -52,15 +52,6 @@ static func generate(seed_value: int) -> Dictionary:
 	for i in range(3):
 		var pair: Array = unused.pop_at(rng.randi_range(0, unused.size()-1))
 		_connect(rooms, pair[0], pair[1])
-	var longest := 0
-	var shortcut: Array
-	for pair in unused:
-		var distance: int = distances(rooms, pair[0])[pair[1]]
-		if distance > longest:
-			longest = distance
-			shortcut = pair
-	rooms[shortcut[0]].shortcut = shortcut[1]
-
 	var depth := distances(rooms, start)
 	var far := depth.keys()
 	far.sort_custom(func(a,b): return depth[a] > depth[b])
@@ -76,6 +67,17 @@ static func generate(seed_value: int) -> Dictionary:
 	rooms[first].id = 2
 	rooms[second].kind = "arena"
 	rooms[second].id = 1
+	# Keep the longest bypass that doesn't put a trial one wall from spawn.
+	var longest := 0
+	var shortcut: Array
+	for pair in unused:
+		if start in pair and (first in pair or second in pair):
+			continue
+		var distance: int = distances(rooms, pair[0])[pair[1]]
+		if distance > longest:
+			longest = distance
+			shortcut = pair
+	rooms[shortcut[0]].shortcut = shortcut[1]
 	for pos: Vector2i in far:
 		if rooms[pos].kind == "combat":
 			rooms[pos].kind = "cache"

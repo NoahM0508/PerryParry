@@ -10,6 +10,8 @@ const FX = preload("res://PerryParry/scripts/pixel_fx.gd")
 
 var direction: Vector2 = Vector2.RIGHT
 var shooter: Node = null
+var source_label := "Projectile"
+var shot_record: RefCounted
 var start_pos: Vector2
 var piercing_remaining: int = 0
 var ricochet_remaining: int = 0
@@ -22,24 +24,59 @@ var is_echo := false
 var is_shrapnel: bool = false
 var hit_effect := WeaponStats.HitEffect.NONE
 var distance_travelled: float = 0.0
+var slow_fraction := 0.5
+var wake_timer := 0.0
+var wake_fraction := 0.0
+var prism := false
+var siphon := false
+var push_distance := 0.0
+var shatter_bonus := 0.0
+var shatter_duration := 0.0
+var bounce_bonus := 0.0
+var bounce_base := 0
+var bounce_gain := 0.0
 var slow_timer: float = 0.0
 var _finished: bool = false
 var _friendly: bool = false
 var _split_done: bool = false
 var _hit_ids: Dictionary = {}
 var _hit_bodies: Array[RID] = []
+var _sweep := PhysicsRayQueryParameters2D.new()
+var _overlap: PhysicsShapeQueryParameters2D
+var _shape_node: CollisionShape2D
+static var _templates := {}
 
 func _ready() -> void:
 	start_pos = global_position
+	_sweep.hit_from_inside = true
 	_friendly = is_parried or (is_instance_valid(shooter) and shooter.is_in_group("Player"))
+	# Friendly shots still monitor targets, but no other area needs to
+	# detect them. In particular, duplicates start at the exact same point.
+	if _friendly:
+		collision_layer = 0
+		monitorable = false
+		# Query the same shape on demand for dense secondary volleys. Registering
+		# hundreds of overlapping Area2Ds creates a quadratic number of pairs.
+		if is_duplicate:
+			_shape_node = get_node_or_null("CollisionShape2D")
+			if _shape_node and _shape_node.shape and not _shape_node.disabled:
+				_overlap = PhysicsShapeQueryParameters2D.new()
+				_overlap.shape = _shape_node.shape
+				_overlap.collision_mask = collision_mask
+				_overlap.collide_with_areas = true
+				_shape_node.disabled = true
+				monitoring = false
 	add_to_group("Projectiles")
+	if _overlap:
+		return
 	if not area_entered.is_connected(_on_area_entered):
 		area_entered.connect(_on_area_entered)
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
 
-func apply_chronoshift(duration: float) -> void:
+func apply_chronoshift(duration: float, fraction := 0.5) -> void:
 	if not _friendly:
+		slow_fraction = fraction
 		slow_timer = maxf(slow_timer, duration)
 
 func is_hostile_to(player: Node) -> bool:
@@ -50,12 +87,27 @@ func _physics_process(delta: float) -> void:
 		return
 	var slowed_time := minf(delta, slow_timer)
 	slow_timer = maxf(0.0, slow_timer - delta)
-	var remaining := minf(speed * (delta - slowed_time * 0.5), max_range - distance_travelled)
-	var excludes: Array[RID] = _hit_bodies.duplicate()
+	var wake_time := minf(delta, wake_timer)
+	wake_timer = maxf(0, wake_timer - delta)
+	# Use the stronger slow during overlap.
+	var lost := slowed_time * slow_fraction + wake_time * wake_fraction
+	lost -= minf(slowed_time, wake_time) * minf(slow_fraction, wake_fraction)
+	var remaining := minf(speed * (delta - lost), max_range - distance_travelled)
+	var excludes := _hit_bodies
 	var space := get_world_2d().direct_space_state
-	var query := PhysicsRayQueryParameters2D.new()
+	if _overlap:
+		_overlap.transform = _shape_node.global_transform
+		for contact in space.intersect_shape(_overlap, 64):
+			if not is_instance_valid(contact.collider):
+				continue
+			if contact.collider is Area2D:
+				_on_area_entered(contact.collider)
+			else:
+				_on_body_entered(contact.collider)
+			if _finished:
+				return
+	var query := _sweep
 	query.collision_mask = collision_mask
-	query.hit_from_inside = true
 	# Swept rays prevent fast bullets tunneling through walls and piercing targets.
 	for iteration in range(16):
 		if remaining <= 0.001 or _finished:
@@ -69,6 +121,9 @@ func _physics_process(delta: float) -> void:
 		# Skip only allies on this segment. They must not consume piercing or
 		# the bounce budget, or hide the wall immediately behind a crowd.
 		while not hit.is_empty() and _ignores(hit.collider):
+			# Only the current sweep should ignore an ally it crossed.
+			if is_same(excludes, _hit_bodies):
+				excludes = _hit_bodies.duplicate()
 			excludes.append(hit.rid)
 			query.exclude = excludes
 			hit = space.intersect_ray(query)
@@ -94,14 +149,22 @@ func _physics_process(delta: float) -> void:
 			_split(normal * 2.0)
 			if ricochet_remaining > 0 and normal.length_squared() > 0.0:
 				ricochet_remaining -= 1
+				if bounce_bonus > 0:
+					if bounce_gain == 0:
+						bounce_base = damage
+					bounce_gain = minf(0.6, bounce_gain + bounce_bonus)
+					damage = roundi(bounce_base * (1.0 + bounce_gain))
 				direction = direction.bounce(normal).normalized()
+				if prism:
+					direction = CombatEffects.assist(self, direction, normal)
 				global_position += normal * 0.5
 				rotation = direction.angle()
 			else:
 				finish()
 		else:
 			_hit_target(body)
-			excludes.append(body.get_rid())
+			if not is_same(excludes, _hit_bodies) or not body is CollisionObject2D:
+				excludes.append(hit.rid)
 	# Match the sweep's stopping tolerance, including subpixel roundoff.
 	if max_range - distance_travelled <= 0.001:
 		finish()
@@ -143,7 +206,29 @@ func _damage_target(target: Node) -> bool:
 		if _friendly and not is_shrapnel and hit_effect == WeaponStats.HitEffect.FREEZE and target.has_method("freeze"):
 			target.freeze()
 		FX.burst(self, global_position, FX.SPARK if critical else FX.HIT, 32 if critical else 20, Color("ffe9b4"), 0.16)
-	CombatEffects.deal_damage(target, damage, shooter if is_instance_valid(shooter) else null)
+	if target.is_in_group("Player") and target.has_method("execute_parry"):
+		# Keep attribution even when the original shooter has already despawned.
+		target.take_damage(damage, source_label)
+	else:
+		if shot_record and target.is_in_group("Enemies"):
+			shot_record.count("hits")
+			shot_record = null
+		var label := source_label
+		if is_shrapnel:
+			label = "Shrapnel"
+		elif is_echo:
+			label = "Echo"
+		elif is_parried:
+			label = "Bullet Duplication" if is_duplicate else "Parry"
+		var enemy := target.has_method("apply_vulnerable")
+		var boosted: bool = enemy and siphon and target.shatter_timer > 0
+		CombatEffects.deal_damage(target, damage * (1.15 if boosted else 1.0), shooter if is_instance_valid(shooter) else null, label)
+		if enemy and is_parried and not is_shrapnel:
+			if shatter_bonus > 0:
+				target.shatter_bonus = shatter_bonus
+				target.shatter_timer = shatter_duration
+			if push_distance > 0:
+				target.move_and_collide(direction * push_distance)
 	if _friendly and not is_shrapnel and hit_effect == WeaponStats.HitEffect.CHAIN and target is CharacterBody2D:
 		_arc_to_neighbor(target)
 	if was_enemy and (not is_instance_valid(target) or not target.is_in_group("Enemies")):
@@ -181,7 +266,7 @@ func _arc_to_neighbor(target: CharacterBody2D) -> void:
 	var fade := arc.create_tween()
 	fade.tween_property(arc, "modulate:a", 0.0, 0.15)
 	fade.tween_callback(arc.queue_free)
-	CombatEffects.deal_damage(nearest, maxf(1.0, damage * 0.5), shooter if is_instance_valid(shooter) else null)
+	CombatEffects.deal_damage(nearest, maxf(1.0, damage * 0.5), shooter if is_instance_valid(shooter) else null, "Chain lightning")
 
 func _hit_target(target: Node) -> void:
 	if not _damage_target(target):
@@ -193,7 +278,14 @@ func _hit_target(target: Node) -> void:
 		finish()
 
 func make_copy(new_direction: Vector2) -> Projectile:
-	var copy: Projectile = load(scene_file_path).instantiate() if not scene_file_path.is_empty() else duplicate()
+	var copy: Projectile
+	if scene_file_path.is_empty():
+		copy = duplicate()
+	else:
+		# A single split volley can instantiate hundreds of the same scene.
+		if not _templates.has(scene_file_path):
+			_templates[scene_file_path] = load(scene_file_path)
+		copy = _templates[scene_file_path].instantiate()
 	# Node.duplicate() does not copy non-exported script variables.
 	copy.damage = damage
 	copy.speed = speed
@@ -207,6 +299,12 @@ func make_copy(new_direction: Vector2) -> Projectile:
 	copy.is_duplicate = true
 	copy.piercing_remaining = piercing_remaining
 	copy.ricochet_remaining = ricochet_remaining
+	copy.bounce_bonus = bounce_bonus
+	copy.prism = prism
+	copy.siphon = siphon
+	copy.push_distance = push_distance
+	copy.shatter_bonus = shatter_bonus
+	copy.shatter_duration = shatter_duration
 	copy.shrapnel_count = shrapnel_count
 	copy.shrapnel_fraction = shrapnel_fraction
 	return copy
@@ -230,6 +328,7 @@ func _split(offset: Vector2 = Vector2.ZERO) -> void:
 		shard.shrapnel_count = 0
 		shard.piercing_remaining = 0
 		shard.ricochet_remaining = 0
+		shard.siphon = false
 		shard.max_range = minf(max_range, 220.0)
 		shard.scale *= 0.5
 		shard._hit_ids = _hit_ids.duplicate()
@@ -240,6 +339,10 @@ func get_parried(new_shooter: Node) -> void:
 	shooter = new_shooter
 	is_parried = true
 	_friendly = true
+	# A deflection can come from the parry area's physics callback.
+	set_deferred("collision_layer", 0)
+	set_deferred("monitorable", false)
+	wake_timer = 0.0
 	slow_timer = 0.0
 	distance_travelled = 0.0
 	start_pos = global_position
@@ -250,5 +353,6 @@ func finish() -> void:
 	if _finished:
 		return
 	_finished = true
-	set_deferred("monitoring", false)
+	if monitoring:
+		set_deferred("monitoring", false)
 	queue_free()

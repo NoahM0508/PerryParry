@@ -15,12 +15,13 @@ func _ready() -> void:
 	var curtain := ColorRect.new()
 	curtain.color = Color("100f1d")
 	add_child(curtain)
+	Style.theme_for(curtain)
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	curtain.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
+	column.add_theme_constant_override("separation", 10)
 	center.add_child(column)
 	var title := Label.new()
 	title.text = "RUN BUILD"
@@ -32,9 +33,9 @@ func _ready() -> void:
 	builds.alignment = BoxContainer.ALIGNMENT_CENTER
 	for i in range(UpgradeManager.BUILDS.size()):
 		var button := _button(builds, UpgradeManager.BUILDS[i], _choose.bind(i))
-		button.icon = UpgradeManager.ABILITY_ICONS[i]
+		button.icon = preload("res://PerryParry/scripts/descent_frames.gd").hero(i).get_frame_texture("Idle",0)
 		button.expand_icon = true
-		button.add_theme_constant_override("icon_max_width", 26)
+		button.add_theme_constant_override("icon_max_width", 38)
 	column.add_child(summary)
 	summary.custom_minimum_size = Vector2(896, 48)
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -44,7 +45,13 @@ func _ready() -> void:
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	for i in range(4):
 		_button(tabs, ["Player", "Parry", "Core", "Mastery"][i], _show_pool.bind(i))
-	column.add_child(cards)
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(930,276)
+	column.add_child(scroll)
+	scroll.add_child(cards)
+	cards.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cards.columns = 3
 	cards.custom_minimum_size = Vector2(896, 228)
 	cards.add_theme_constant_override("h_separation", 10)
@@ -82,14 +89,15 @@ func _choose(index: int) -> void:
 	for item in builds.get_children():
 		Style.action(item, item.get_index() == index)
 	var stats: Dictionary = UpgradeManager.records.profile.classes.get(UpgradeManager.BUILDS[index], {})
-	var rank_value := UpgradeManager.Mastery.rank(UpgradeManager.Mastery.points(stats))
-	summary.text = UpgradeManager.ABILITY_NAMES[index].to_upper() + "   /   Mastery %d\n" % rank_value + UpgradeManager.BUILD_PASSIVES[index]
+	var progress := UpgradeManager.Mastery.progress(UpgradeManager.Mastery.points(stats))
+	summary.text = UpgradeManager.ABILITY_NAMES[index].to_upper() + "   /   " + progress + "\n" + UpgradeManager.BUILD_PASSIVES[index]
 	summary.modulate = UpgradeManager.BUILD_TINTS[index]
 	if pool in [UpgradeData.UpgradeType.CORE, MASTERY]:
 		_show_pool(pool)
 
 func _show_pool(index: int) -> void:
 	pool = index
+	cards.get_parent().scroll_vertical = 0
 	for item in tabs.get_children():
 		Style.action(item, item.get_index() == pool)
 	for item in cards.get_children():
@@ -116,7 +124,8 @@ func _show_pool(index: int) -> void:
 		return
 	for data in deck:
 		var b := _button(cards, "", _toggle.bind(data))
-		b.custom_minimum_size.x = 292
+		b.custom_minimum_size = Vector2(292,36)
+		b.add_theme_font_size_override("font_size",17)
 		b.expand_icon = true
 		b.add_theme_constant_override("icon_max_width", 24)
 		b.icon = data.icon
@@ -172,7 +181,8 @@ func _refresh() -> void:
 		var data := deck[b.get_index()]
 		var enabled := not UpgradeManager.disabled_cards.has(data.id)
 		b.text = data.title.strip_edges() + ("" if enabled else "  OFF")
-		b.modulate = Color.WHITE if enabled else Color("9992a6")
+		b.modulate = Color.WHITE if enabled else Color("afa6c0")
+		b.tooltip_text = "In deck" if enabled else "Excluded from offers"
 
 func _describe(data: UpgradeData) -> void:
 	info.text = data.title.strip_edges() + "   /   " + data.description

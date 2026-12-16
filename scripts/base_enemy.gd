@@ -4,6 +4,9 @@ signal defeated
 
 var overtime_spawn := false
 var elite := ""
+var patrol_path := PackedVector2Array()
+var patrol_index := 0
+var patrol_step := 1
 var enraged := false
 
 const AttackWarning := preload("res://PerryParry/scripts/attack_warning.gd")
@@ -49,8 +52,11 @@ var cover_position: Vector2
 var has_cover_position: bool = false
 var _nav_target: Vector2
 var _has_nav_target: bool = false
-var _cover_ray_frame: int = -1
-var _cover_ray_exclusions: Array[RID] = []
+# The environment filter is identical for all enemies targeting the same player.
+# Keep only physics handles here, never references to actors or their scene.
+static var _cover_ray_frame := -1
+static var _cover_player := RID()
+static var _cover_query := PhysicsRayQueryParameters2D.new()
 
 
 @export_category("Drops")
@@ -76,17 +82,26 @@ var player_ref: CharacterBody2D = null
 var damage_multiplier: float = 1.0
 var health_multiplier: float = 1.0
 var strafe_direction: int = 1
+const BURST_RECOVERY := 0.9
 var burst_shots_remaining: int = 0
 var stun_timer: float = 0.0
 var freeze_timer := 0.0
 var thaw_protection := 0.0
 var _pre_freeze_tint := Color.WHITE
 var frost: Node2D
+var slow_fraction := 0.5
+var wake_timer := 0.0
+var wake_fraction := 0.0
+var shatter_timer := 0.0
+var shatter_bonus := 0.0
+var exposure := 0.3
 var slow_timer: float = 0.0
 var vulnerable_timer: float = 0.0
 var attack_cooldown_remaining: float = 0.0
 @onready var attack_warning := AttackWarning.new()
 var _warning_elapsed := 0.0
+var aim_error_limit := 0.0
+var _aim_error := 0.0
 var _damage_source: Node = null
 
 func apply_stun(duration: float) -> void:
@@ -137,14 +152,16 @@ func _draw_frost() -> void:
 	frost.draw_rect(Rect2(-8, height-2, 16, 2), Color("65bcff"))
 	frost.draw_rect(Rect2(-8, -height, 16, 2), Color("ebffff"))
 
-func apply_chronoshift(duration: float) -> void:
+func apply_chronoshift(duration: float, fraction := 0.5) -> void:
+	slow_fraction = fraction
 	slow_timer = maxf(slow_timer, duration)
 
-func apply_vulnerable(duration: float) -> void:
+func apply_vulnerable(duration: float, bonus := 0.3) -> void:
+	exposure = bonus
 	vulnerable_timer = maxf(vulnerable_timer, duration)
 
 func get_action_speed_multiplier() -> float:
-	return 0.5 if slow_timer > 0.0 else 1.0
+	return 1.0 - maxf(slow_fraction if slow_timer > 0 else 0.0, wake_fraction if wake_timer > 0 else 0.0)
 
 func process_special_attacks(_delta: float) -> void:
 	pass
@@ -169,16 +186,22 @@ func _enter_tree() -> void:
 			max_health = roundi(max_health * 2.0)
 			drop_chance = 1.0
 			warning_offset.y -= 6
-		drop_stats = Loadouts.pick(ai_level if elite.is_empty() else maxi(9, ai_level))
+		drop_stats = Loadouts.pick(ai_level if elite.is_empty() else maxi(9, ai_level), UpgradeManager.rules.stream("equipment"))
 		equipped.stats = drop_stats
-		# The sentry volley belongs to the enemy, never to the dropped item.
-		if Roles.heavy(role) and drop_stats:
+		# Opening grace and role-specific changes must not modify the loot.
+		var grace := clampf((5 - UpgradeManager.difficulty_tier()) / 4.0, 0.0, 1.0) if elite.is_empty() else 0.0
+		if drop_stats and (Roles.heavy(role) or grace > 0):
 			equipped.stats = drop_stats.duplicate()
+			equipped.stats.projectile_speed *= 1.0 - 0.25 * grace
+		aim_error_limit = deg_to_rad(12.0 * grace)
+		warning_duration = maxf(warning_duration, 0.32 + 0.18 * grace)
+		if Roles.heavy(role) and drop_stats:
 			equipped.stats.fire_pattern = WeaponStats.FirePattern.SHOTGUN
 			equipped.stats.number_of_projectiles = 5 if elite == "warden" else 3
 			equipped.stats.spread_angle = 42.0 if elite == "warden" else 22.0
 			equipped.stats.damage *= 0.58
 		equipped.wielder = self
+		if "Rapid Assault" in UpgradeManager.rules.mods: attack_cooldown *= 0.85
 
 func _ready() -> void:
 	if animated_sprite:
@@ -206,10 +229,13 @@ func _ready() -> void:
 	attack_warning.hide()
 	add_child(attack_warning)
 	add_to_group("Enemies")
+	_cover_ray_frame = -1
 	apply_ai_scaling()
 	current_health = max_health
 	
 	if health_bar:
+		# Draw all health meters above actors, before attack warnings.
+		health_bar.z_index = 50
 		health_bar.max_value = max_health
 		health_bar.value = current_health
 
@@ -220,7 +246,8 @@ func _ready() -> void:
 	state_timer.wait_time = heal_interval
 	state_timer.timeout.connect(_on_state_timer_timeout)
 	if player_detector:
-		player_detector.add_exception(self)
+		# Only the mask is used; awareness has its own wall-only query.
+		player_detector.enabled = false
 	
 	change_state(State.IDLE)
 
@@ -231,6 +258,8 @@ func _physics_process(delta: float) -> void:
 		freeze_timer -= delta
 		if freeze_timer <= 0.0:
 			_thaw()
+	wake_timer = maxf(0, wake_timer - delta)
+	shatter_timer = maxf(0, shatter_timer - delta)
 	var was_stunned := stun_timer > 0.0
 	var action_speed := get_action_speed_multiplier()
 	stun_timer = maxf(0.0, stun_timer - delta)
@@ -273,6 +302,16 @@ func _physics_process(delta: float) -> void:
 
 func process_idle(_delta: float) -> void:
 	velocity = Vector2.ZERO
+	if not patrol_path.is_empty():
+		if distance_to_player() <= 380 and can_see_player():
+			change_state(State.CHASE)
+			return
+		if position.distance_to(patrol_path[patrol_index]) < 6:
+			if patrol_index == 0 or patrol_index == patrol_path.size() - 1:
+				patrol_step *= -1
+			patrol_index += patrol_step
+		velocity = position.direction_to(patrol_path[patrol_index]) * move_speed * 0.55
+		return
 	if can_see_player() or (player_exists() and get_tree().current_scene and ("arena" in get_tree().current_scene.name.to_lower() or "arena" in get_tree().current_scene.scene_file_path.to_lower())):
 		change_state(State.CHASE)
 
@@ -288,11 +327,12 @@ func process_chase(_delta: float) -> void:
 	if try_dodge_projectile():
 		return
 
-	if distance_to_player() <= attack_range and can_see_player():
+	var in_range := distance_to_player() <= attack_range
+	if in_range and can_see_player():
 		change_state(State.ATTACK)
 		return
 
-	var direction = get_chase_direction()
+	var direction = get_chase_direction(in_range)
 	velocity = direction * move_speed
 
 func process_attack(delta: float) -> void:
@@ -327,8 +367,6 @@ func process_attack(delta: float) -> void:
 		if is_in_doorway(global_position + step) or test_move(global_transform, step):
 			velocity = Vector2.ZERO
 			strafe_direction *= -1
-	if ai_level >= 6 and burst_shots_remaining <= 0:
-		burst_shots_remaining = 3
 	if weapon != null:
 		prepare_shot(delta)
 
@@ -377,6 +415,8 @@ func change_state(new_state: State) -> void:
 		cover_refresh_timer = 0.0
 		if not can_attack and attack_cooldown_remaining > 0.0:
 			attack_cooldown_remaining /= retreat_fire_rate
+			if _rapid_fire():
+				attack_cooldown_remaining = maxf(BURST_RECOVERY, attack_cooldown_remaining)
 
 	if current_state == State.HEAL:
 		state_timer.start()
@@ -386,6 +426,11 @@ func apply_ai_scaling() -> void:
 	var hp_mult: float = AI_HEALTH_MULTIPLIERS[ai_level] if ai_level < AI_HEALTH_MULTIPLIERS.size() else 1.5
 	var dmg_mult: float = AI_DAMAGE_MULTIPLIERS[ai_level] if ai_level < AI_DAMAGE_MULTIPLIERS.size() else 1.5
 
+	var pressure := maxi(0, UpgradeManager.difficulty_tier() - 10)
+	hp_mult += 0.12 * pressure
+	dmg_mult += 0.04 * pressure
+	if "Iron Horde" in UpgradeManager.rules.mods: hp_mult *= 1.30
+	if "Deadly Arsenal" in UpgradeManager.rules.mods: dmg_mult *= 1.25
 	health_multiplier = hp_mult
 	damage_multiplier = dmg_mult
 	max_health = int(round(max_health * hp_mult))
@@ -407,10 +452,10 @@ func is_low_health() -> bool:
 		return ai_level >= 5 and current_health <= max_health * low_health_percent
 	return current_health <= max_health * low_health_percent
 
-func get_chase_direction() -> Vector2:
+func get_chase_direction(sight_blocked := false) -> Vector2:
 	if nav_agent == null and ai_level >= 9:
 		return get_flank_direction()
-	if ai_level >= 9 and navigation_is_ready() and can_see_player():
+	if not sight_blocked and ai_level >= 9 and navigation_is_ready() and can_see_player():
 		var flank_direction := get_flank_direction()
 		var step := flank_direction * 24.0
 		var next_position := global_position + step
@@ -522,15 +567,20 @@ func is_hidden_from_player(point: Vector2) -> bool:
 
 func environment_ray(start: Vector2, end: Vector2) -> Dictionary:
 	var frame := Engine.get_physics_frames()
-	if _cover_ray_frame != frame:
+	var player_id := player_ref.get_rid()
+	if _cover_ray_frame != frame or _cover_player != player_id:
 		_cover_ray_frame = frame
-		_cover_ray_exclusions = [get_rid(), player_ref.get_rid()]
+		_cover_player = player_id
+		var excluded: Array[RID] = [player_id]
 		for enemy in get_tree().get_nodes_in_group("Enemies"):
-			if enemy is CollisionObject2D and enemy != self:
-				_cover_ray_exclusions.append(enemy.get_rid())
-	var query := PhysicsRayQueryParameters2D.create(start, end, wall_collision_mask, _cover_ray_exclusions)
-	query.hit_from_inside = true
-	return get_world_2d().direct_space_state.intersect_ray(query)
+			if enemy is CollisionObject2D:
+				excluded.append(enemy.get_rid())
+		_cover_query.exclude = excluded
+		_cover_query.hit_from_inside = true
+	_cover_query.from = start
+	_cover_query.to = end
+	_cover_query.collision_mask = wall_collision_mask
+	return get_world_2d().direct_space_state.intersect_ray(_cover_query)
 
 func is_in_doorway(point: Vector2) -> bool:
 	var forward := point.direction_to(player_ref.global_position)
@@ -542,13 +592,20 @@ func is_in_doorway(point: Vector2) -> bool:
 			return true
 	return false
 
-func firing_position_is_free(point: Vector2) -> bool:
+func _occupied_points() -> PackedVector2Array:
+	var points := PackedVector2Array()
 	for ally in get_tree().get_nodes_in_group("Enemies"):
 		if ally == self or not ally is Node2D or ally.is_queued_for_deletion():
 			continue
-		if point.distance_to(ally.global_position) < firing_position_spacing:
-			return false
-		if ally.get("has_firing_position") == true and point.distance_to(ally.firing_position) < firing_position_spacing:
+		points.append(ally.global_position)
+		if ally.get("has_firing_position") == true:
+			points.append(ally.firing_position)
+	return points
+
+func firing_position_is_free(point: Vector2, occupied: PackedVector2Array) -> bool:
+	var spacing_squared := firing_position_spacing * firing_position_spacing
+	for other in occupied:
+		if point.distance_squared_to(other) < spacing_squared:
 			return false
 	return true
 
@@ -589,7 +646,7 @@ func has_clear_firing_line() -> bool:
 				return false
 	return true
 
-func choose_firing_position() -> void:
+func choose_firing_position(occupied: PackedVector2Array) -> void:
 	has_firing_position = false
 	if not navigation_is_ready():
 		return
@@ -606,7 +663,7 @@ func choose_firing_position() -> void:
 		var distance := candidate.distance_to(player_ref.global_position)
 		if distance > attack_range or distance < minf(minimum_range, attack_range * 0.5):
 			continue
-		if not firing_position_is_free(candidate) or is_in_doorway(candidate):
+		if not firing_position_is_free(candidate, occupied) or is_in_doorway(candidate):
 			continue
 		if not shot_segment_is_clear(candidate, player_ref.global_position):
 			continue
@@ -631,12 +688,14 @@ func move_to_firing_position(delta: float) -> bool:
 		has_firing_position = false
 	if _position_timer <= 0.0:
 		_position_timer = firing_position_interval
-		var needs_space := is_in_doorway(global_position) or not firing_position_is_free(global_position) or not has_clear_firing_line()
+		# Reservations cannot change during this synchronous candidate search.
+		var occupied := _occupied_points()
+		var needs_space := is_in_doorway(global_position) or not firing_position_is_free(global_position, occupied) or not has_clear_firing_line()
 		if has_firing_position:
-			if not firing_position_is_free(firing_position) or not shot_segment_is_clear(firing_position, player_ref.global_position) or is_in_doorway(firing_position) or path_to_position(firing_position).is_empty():
+			if not firing_position_is_free(firing_position, occupied) or not shot_segment_is_clear(firing_position, player_ref.global_position) or is_in_doorway(firing_position) or path_to_position(firing_position).is_empty():
 				has_firing_position = false
 		if needs_space and not has_firing_position:
-			choose_firing_position()
+			choose_firing_position(occupied)
 	if has_firing_position:
 		if global_position.distance_to(_position_last_location) < 0.25:
 			_position_stall_time += delta
@@ -667,24 +726,57 @@ func try_dodge_projectile() -> bool:
 	velocity = away.normalized() * move_speed * 1.25
 	return true
 
-func find_incoming_projectile() -> Area2D:
-	var scene_root = get_tree().current_scene
-	if scene_root == null:
-		return null
+# Index each player shot once per tick, in tree order. Only visit the nine
+# cells within dodge reach; use the earliest shot, just like the group scan.
+const DODGE_REACH := 90.0
+static var _dodge_frame := -1
+static var _dodge_player := RID()
+static var _dodge_grid := {}
+static var _threats: Array[Area2D] = []
 
-	for projectile in get_tree().get_nodes_in_group("Projectiles"):
-		if projectile == null:
-			continue
-		if projectile.get("shooter") != player_ref:
-			continue
-		if projectile.global_position.distance_to(global_position) <= 90.0:
-			return projectile
+func find_incoming_projectile() -> Area2D:
+	var frame := Engine.get_physics_frames()
+	if frame != _dodge_frame or _dodge_player != player_ref.get_rid():
+		_dodge_frame = frame
+		_dodge_player = player_ref.get_rid()
+		_dodge_grid.clear()
+		_threats.clear()
+		for shot in get_tree().get_nodes_in_group("Projectiles"):
+			if not shot is Projectile or shot.shooter != player_ref:
+				continue
+			var cell := Vector2i((shot.global_position / DODGE_REACH).floor())
+			if not _dodge_grid.has(cell):
+				_dodge_grid[cell] = []
+			_dodge_grid[cell].append(_threats.size())
+			_threats.append(shot)
+	var at := global_position
+	var center := Vector2i((at / DODGE_REACH).floor())
+	var best := _threats.size()
+	for x in range(center.x - 1, center.x + 2):
+		for y in range(center.y - 1, center.y + 2):
+			var key := Vector2i(x, y)
+			if not _dodge_grid.has(key):
+				continue
+			for index: int in _dodge_grid[key]:
+				if index >= best:
+					break
+				var shot := _threats[index]
+				if is_instance_valid(shot) and shot.global_position.distance_squared_to(at) <= DODGE_REACH * DODGE_REACH:
+					best = index
+					break
+	if best < _threats.size():
+		return _threats[best]
 	return null
 
 func can_see_player() -> bool:
 	return player_exists() and not is_hidden_from_player(global_position)
 
+func _rapid_fire() -> bool:
+	return weapon != null and weapon.stats != null and weapon.stats.number_of_projectiles == 1 and weapon.stats.fire_rate >= 8.0
+
 func cancel_warning() -> void:
+	burst_shots_remaining = 0
+	_aim_error = 0.0
 	_warning_elapsed = 0.0
 	attack_warning.hide()
 
@@ -695,17 +787,27 @@ func warning_complete(delta: float) -> bool:
 	return _warning_elapsed >= warning_duration
 
 func prepare_shot(delta: float) -> void:
+	# A burst shares one tell. The weapon timer paces each follow-up.
+	if burst_shots_remaining > 0:
+		if weapon.is_reloading or not has_clear_firing_line():
+			cancel_warning()
+		elif weapon.can_fire():
+			fire_weapon()
+		return
 	# Overlap the cooldown tail, but always give a fresh tell after interruption.
 	var waiting := not can_attack and (attack_cooldown_remaining <= 0.0 or attack_cooldown_remaining > warning_duration)
+	if not waiting and not attack_warning.visible and aim_error_limit > 0:
+		_aim_error = randf_range(-aim_error_limit, aim_error_limit)
 	if waiting or not weapon.can_fire() or not has_clear_firing_line():
 		cancel_warning()
 		return
 	if warning_complete(delta) and can_attack:
-		cancel_warning()
 		fire_weapon()
+		_warning_elapsed = 0.0
+		attack_warning.hide()
 
 func fire_weapon() -> void:
-	if not can_attack or stun_timer > 0.0 or current_state == State.DEAD or not player_exists() or weapon == null:
+	if (not can_attack and burst_shots_remaining == 0) or stun_timer > 0.0 or current_state == State.DEAD or not player_exists() or weapon == null:
 		return
 	if not weapon.can_fire() or not has_clear_firing_line():
 		return
@@ -718,14 +820,21 @@ func fire_weapon() -> void:
 		weapon.fire_weapon(direction, self)
 		if role in [Roles.Kind.SKIRMISHER, Roles.Kind.IMP]:
 			strafe_direction *= -1
-	if ai_level >= 6 and burst_shots_remaining > 0:
-		burst_shots_remaining -= 1
-	
+	# Restart recovery after every shot, including the last shot before an interruption.
 	attack_cooldown_remaining = attack_cooldown / retreat_fire_rate if current_state == State.COVER else attack_cooldown
+	if _rapid_fire():
+		attack_cooldown_remaining = maxf(BURST_RECOVERY, attack_cooldown_remaining)
+		if burst_shots_remaining == 0:
+			burst_shots_remaining = clampi(3 + (ai_level - 1) / 4, 3, 5)
+		burst_shots_remaining = mini(burst_shots_remaining - 1, weapon.current_ammo)
+	if burst_shots_remaining == 0:
+		_aim_error = 0.0
 
 func get_aim_direction() -> Vector2:
-	if ai_level < 8 or player_ref == null:
-		return global_position.direction_to(player_ref.global_position)
+	if player_ref == null:
+		return Vector2.ZERO
+	if ai_level < 8:
+		return global_position.direction_to(player_ref.global_position).rotated(_aim_error)
 
 	var projectile_speed := 450.0
 	if weapon and weapon.has_method("get_projectile_speed"):
@@ -752,19 +861,29 @@ func play_sfx(stream: AudioStream, pitch: float = 1.0) -> void:
 	sfx_player.play()
 	sfx_player.finished.connect(sfx_player.queue_free)
 
+func combat_name() -> String:
+	if not elite.is_empty():
+		return elite.capitalize() + " elite"
+	return ["Slime", "Skirmisher", "Sentry", "Imp", "Brute"][role]
+
+func receive_combat_hit(amount: int, source: Node, label: String) -> void:
+	take_damage(amount, source, label)
+
 func receive_damage(amount: int, source: Node) -> void:
 	take_damage(amount, source)
 
-func take_damage(amount: int, source: Node = null) -> void:
+var _last_hurt_frame := -1
+
+func take_damage(amount: int, source: Node = null, label := "Other") -> void:
 	if current_state == State.DEAD:
 		return
 
 	if amount <= 0:
 		return
 	_damage_source = source
-	var damage := roundi(amount * (1.3 if vulnerable_timer > 0.0 else 1.0))
+	var damage := roundi(amount * (1.0 + (exposure if vulnerable_timer > 0 else 0.0) + (shatter_bonus if shatter_timer > 0 else 0.0)))
 	if is_instance_valid(source) and source.is_in_group("Player"):
-		UpgradeManager.records.add_damage(mini(current_health, damage))
+		UpgradeManager.records.add_damage(mini(current_health, damage), label)
 	current_health -= damage
 	if elite == "tempest" and not enraged and current_health > 0 and current_health <= max_health * 0.5:
 		enraged = true
@@ -772,9 +891,15 @@ func take_damage(amount: int, source: Node = null) -> void:
 		attack_cooldown *= 0.75
 		$EliteName.text = "TEMPEST  +"
 		$EliteName.modulate = Color("ff886b")
-	if freeze_timer <= 0.0:
-		play_hurt_animation()
-	play_sfx(hit_sound, randf_range(1.15, 1.35))
+	# Simultaneous pellet hits deal full damage but share a hurt cue.
+	var pitch := randf_range(1.15, 1.35)
+	var frame := Engine.get_physics_frames()
+	var first_hit := _last_hurt_frame != frame
+	if first_hit:
+		_last_hurt_frame = frame
+		if freeze_timer <= 0.0:
+			play_hurt_animation()
+		play_sfx(hit_sound, pitch)
 
 	if health_bar: health_bar.value = current_health
 	
@@ -782,6 +907,8 @@ func take_damage(amount: int, source: Node = null) -> void:
 		die()
 		return
 
+	if not first_hit:
+		return
 	if freeze_timer <= 0.0:
 		modulate = Color.RED
 		await get_tree().create_timer(0.08, false).timeout
@@ -801,10 +928,16 @@ func die():
 	if freeze_timer > 0.0:
 		_thaw()
 	change_state(State.DEAD)
+	add_to_group("PendingLoot")
+	var bonus_drop := false
+	if is_instance_valid(_damage_source) and _damage_source.get("combat_stats"):
+		var chance: float = _damage_source.combat_stats.loot_chance
+		bonus_drop = chance > 0 and UpgradeManager.rules.roll("scavenger") < chance / 100.0
 	defeated.emit()
 	if is_instance_valid(_damage_source) and _damage_source.has_method("on_enemy_killed"):
 		_damage_source.on_enemy_killed(self)
 	remove_from_group("Enemies")
+	_cover_ray_frame = -1
 	play_sfx(death_sound, randf_range(0.85, 1.05))
 
 	if UpgradeManager != null:
@@ -830,17 +963,17 @@ func die():
 		shard.global_position = global_position
 		if overtime_spawn:
 			shard.add_to_group("OvertimeXP")
-		var scale_mult: int = 1 if ai_level <= 1 else (ai_level - 1) * 4
 		if "xp_amount" in shard:
-			shard.xp_amount = int(shard.xp_amount * scale_mult)
+			shard.xp_amount = UpgradeManager.enemy_xp(ai_level) * (2 if bonus_drop else 1)
+			shard.bonus_coin = bonus_drop and not UpgradeManager.dungeon.is_empty()
 		get_tree().current_scene.call_deferred("add_child", shard)
 
 	if floor_weapon_scene and weapon != null:
-		if randf() <= drop_chance:
+		if UpgradeManager.rules.roll("drops") <= drop_chance:
 			var drop = floor_weapon_scene.instantiate()
 			drop.global_position = global_position
 			if "stats" in weapon:
-				drop.stats = drop_stats if Roles.heavy(role) else weapon.stats
+				drop.stats = drop_stats if drop_stats else weapon.stats
 			get_tree().current_scene.call_deferred("add_child", drop)
 
 	call_deferred("queue_free")

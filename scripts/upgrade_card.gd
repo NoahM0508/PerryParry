@@ -49,6 +49,8 @@ func setup(card: UpgradeCardData) -> void:
 		card.current_level,
 		card.next_level
 	]
+	if not card.upgrade.repeatable:
+		level_label.text = "Once per run"
 	bonus_label.text = "+" + String.num(snappedf(card.bonus_amount, 0.01))
 	if not card.upgrade.bonus_suffix.is_empty():
 		bonus_label.text = String.num(card.bonus_amount, 2).trim_suffix(".0") + card.upgrade.bonus_suffix

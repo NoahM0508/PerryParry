@@ -7,11 +7,11 @@
 script = ExtResource("1")
 id = "berserker"
 title = "Berserker"
-description = "Below 40% health, gain fire rate, +35% movement speed and +50% reload speed."
+description = "Below 40% HP, gain fire, movement and reload speed."
 icon = ExtResource("2")
-max_level = 1
-repeatable = false
-increase_amount = 25
-rarity_step = 5
+max_level = 5
+repeatable = true
+increase_amount = 15
+rarity_step = 4
 bonus_suffix = "% fire rate"
 stat_name = "berserker"

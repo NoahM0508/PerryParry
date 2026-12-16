@@ -28,12 +28,18 @@ func _run() -> void:
 	await process_frame
 	var core = get_first_node_in_group("Projectiles")
 	check(core != null and core.core, "glowing core")
+	var skin: Texture2D = core.get_node("Sprite2D").texture
 	player.parry_xp_to_next = 100
-	player.execute_parry()
+	# Drive guard manually alongside the boss steps, independent of frame timing.
+	player.is_parrying = true
 	player.parry_aim_direction = Vector2.RIGHT
 	core.position = player.position + Vector2(45,0)
 	check(player.try_parry_projectile(core) and core.shooter == player, "Perry reflects core")
 	check(boss.stun_timer > 0, "core interrupts boss")
+	var echo = core.make_copy(Vector2.UP)
+	check(core.get_node("Sprite2D").texture == skin and echo.get_node("Sprite2D").texture == skin, "reflected boss skin")
+	check(echo.get_node("Sprite2D").scale == core.get_node("Sprite2D").scale, "reflected sprite scale")
+	echo.free()
 	core.finish()
 	await process_frame
 	boss.stun_timer = 0
@@ -43,8 +49,19 @@ func _run() -> void:
 	await process_frame
 	var fan := get_nodes_in_group("Projectiles").filter(func(shot): return shot.is_hostile_to(player))
 	check(fan.size() == 7 and fan[3].core, "wide fan has one central counter")
+	var xp_before: int = player.current_parry_xp
+	for shot in fan:
+		shot.position = player.position + Vector2(45,0)
+		if not shot.core:
+			check(not player.try_parry_projectile(shot) and shot.is_hostile_to(player), "small fan shots bypass guard")
+	check(player.current_parry_xp == xp_before, "no parry rewards for small shots")
+	check(player.try_parry_projectile(fan[3]), "central fan core still reflects")
+	var small = fan[0].make_copy(Vector2.RIGHT)
+	check(small.scale == fan[0].scale and small.get_node("Sprite2D").texture == skin, "fan copy keeps boss size and texture")
+	small.free()
 	await clear_projectiles()
 	boss.stun_timer = 0
+	boss.stun_protection = 0.0
 	boss.current_health = int(boss.max_health * 0.5)
 	boss.process_special_attacks(1.1)
 	check(boss.attack_warning.visible and not boss.charging, "charge warning")
@@ -79,8 +96,8 @@ func _run() -> void:
 	await process_frame
 	for rock in storm:
 		rock.position = player.position + Vector2(48,0)
-	check(player.try_parry_projectile(storm[0]), "Perry reflects storm")
-	check(storm[1].is_queued_for_deletion() and not storm[0].is_queued_for_deletion(), "chain clears hostile rocks only")
+	check(not player.try_parry_projectile_sweep(storm[0],storm[0].position,player.position), "storm bypasses swept parry")
+	check(storm.all(func(shot): return shot.is_hostile_to(player) and not shot.is_queued_for_deletion()), "storm stays hostile without chain clears")
 	boss.die()
 	boss.die()
 	check(not player.hud.is_overtime and not get_first_node_in_group("Boss"), "isolated boss death cannot award a clear")

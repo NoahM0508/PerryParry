@@ -20,7 +20,7 @@ func setup(
 	current_xp:int,
 	required_xp:int,
 ):
-	title.text = bar_title
+	title.text = bar_title + "   %d%%" % clampi(floori(100.0 * current_xp / maxf(required_xp,1)),0,100)
 	level.text = "Lv.%d" % bar_level
 
 	progress.max_value = required_xp

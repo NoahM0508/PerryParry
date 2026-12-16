@@ -36,7 +36,7 @@ func run() -> void:
 	visit(start)
 	check(get_nodes_in_group("Enemies").is_empty(), "no spawn in starting room")
 	visit(center)
-	var defenders := get_nodes_in_group("Enemies")
+	var defenders := get_nodes_in_group("Enemies").filter(func(foe): return foe.patrol_path.is_empty())
 	check(defenders.size() == template.spawn_cells.size(), "every original defender spawned")
 	for foe in defenders:
 		foe.set_physics_process(false)
@@ -68,20 +68,32 @@ func run() -> void:
 	var approach := center + (start - center).sign() * Vector2i(0, 15)
 	if approach == center:
 		approach = center + Vector2i.LEFT * 15
+	d.run.ambush_visits[room_pos] = 0
 	visit(approach)
 	check(d.reinforcements.size() == 2, "two fresh enemies on approach")
+	var coins: int = manager.coins
 	for foe in d.reinforcements:
 		foe.set_physics_process(false)
 		check(not root.get_visible_rect().has_point(foe.get_global_transform_with_canvas().origin), "spawn outside camera")
 		check(foe.position.distance_to(d.perry.position) >= 160, "spawn away from Perry")
-		foe.queue_free()
+		foe.xp_shard_scene = null
+		foe.floor_weapon_scene = null
+		foe.die()
+	check(manager.coins == coins + 6, "each ambusher pays a two-coin bonus")
 	visit(center)
+	await create_timer(0.55).timeout
 	await process_frame
 	await physics_frame
 	check(d.reinforcements.is_empty(), "departed enemies removed from cap")
 	visit(start)
 	manager.dungeon_time += d.return_delay + 1.0
 	d.nearby_limit = 1
+	for i in range(2):
+		visit(approach)
+		check(d.reinforcements.is_empty(), "quiet returns between ambushes")
+		visit(center)
+		visit(start)
+		manager.dungeon_time += d.return_delay + 1.0
 	visit(approach)
 	check(d.reinforcements.size() == 1 and d.nearby_limit == 1, "repeat visits respect nearby budget")
 	check(d.run.dead == original_dead, "refill never resets original kills")

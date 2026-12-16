@@ -25,10 +25,15 @@ func _ready() -> void:
 		add_child(label)
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
+	if is_exit_door:
+		body_exited.connect(_on_body_exited)
+		SettingsManager.bindings_changed.connect(update_door_visuals)
 	update_door_visuals()
 
 var transitioning := false
 var descent_gate := false
+var awaiting_interact := false
+var overtime_ready := false
 
 func update_door_visuals() -> void:
 	if not label:
@@ -52,9 +57,25 @@ func update_door_visuals() -> void:
 		label.text = "ARENA  |  CLEARED" if cleared else "ARENA  |  ENTER"
 		if sprite:
 			sprite.modulate = Color.GRAY if cleared else Color.AQUAMARINE
+	if sprite and not is_exit_door and not descent_gate and sprite.region_enabled:
+		var gates := preload("res://PerryParry/scripts/dungeon_pack.gd").sheet("animations")
+		if gates:
+			var open: bool = is_unlocked if is_boss_door else not UpgradeManager.dungeon.get("seals", {}).has(door_id)
+			sprite.texture = gates
+			sprite.region_rect = Rect2(256 if open else 0,320 if UpgradeManager.depth == 3 else 0,64,64)
+	if awaiting_interact or overtime_ready:
+		var keys := InputMap.action_get_events("E")
+		var key := keys[0].as_text().replace(" - Physical","").replace(" (Physical)","") if not keys.is_empty() else "Interact"
+		label.text = "[%s]  %s" % [key, "START OVERTIME" if overtime_ready else label.text]
+		label.modulate = Color("ffda76")
+		label.position.x = -110
+		label.size.x = 220
 
 func unlock() -> void:
 	is_unlocked = true
+	for body in get_overlapping_bodies():
+		if body.is_in_group("Player"):
+			awaiting_interact = true
 	update_door_visuals()
 	if descent_gate:
 		queue_redraw()
@@ -83,8 +104,35 @@ func _draw() -> void:
 	var side := direction.orthogonal()*7
 	draw_colored_polygon(PackedVector2Array([tip,back+side,back-side]),Color("ffe170"))
 
+func _on_body_exited(body: Node) -> void:
+	if awaiting_interact and body.is_in_group("Player"):
+		awaiting_interact = false
+		update_door_visuals()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (awaiting_interact or overtime_ready) or not event.is_action_pressed("E"):
+		return
+	var player = get_tree().get_first_node_in_group("Player")
+	if not _can_leave(player):
+		return
+	if overtime_ready:
+		if player.global_position.distance_to(global_position) > 64:
+			return
+		overtime_ready = false
+		label.visible = false
+		player.hud.begin_overtime()
+	elif overlaps_body(player):
+		awaiting_interact = false
+		_on_body_entered(player)
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+func _can_leave(player) -> bool:
+	return is_instance_valid(player) and player.health > 0 and not player.upgrade_in_progress and not get_tree().paused
+
 func _on_body_entered(body: Node) -> void:
-	if transitioning or not body.is_in_group("Player"):
+	if transitioning or awaiting_interact or not body.is_in_group("Player") or not _can_leave(body):
 		return
 	var manager = UpgradeManager
 	if is_exit_door:
@@ -105,8 +153,11 @@ func _on_body_entered(body: Node) -> void:
 
 func change_to_target_scene() -> void:
 	var player = get_tree().get_first_node_in_group("Player")
-	if not is_instance_valid(player) or player.health <= 0:
+	if not _can_leave(player):
 		transitioning = false
+		if is_exit_door and is_instance_valid(player) and overlaps_body(player):
+			awaiting_interact = true
+			update_door_visuals()
 		return
 	door_entered.emit(self)
 	var manager = UpgradeManager

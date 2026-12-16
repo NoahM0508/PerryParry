@@ -1,0 +1,14 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://PerryParry/scripts/dungeon_room_template.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+floors = Array[Rect2i]([Rect2i(-10,-6,21,13), Rect2i(-4,-8,9,17)])
+cover_cells = Array[Vector2i]([Vector2i(-8,-4), Vector2i(8,4)])
+breakable_cells = Array[Vector2i]([Vector2i(-8,3), Vector2i(7,-4), Vector2i(-2,-6), Vector2i(2,6)])
+spawn_cells = Array[Vector2i]([Vector2i(8,-2), Vector2i(-7,2), Vector2i(3,-6), Vector2i(-3,6)])
+landmark = "FLOODED ARCHIVE"
+hazards = Array[Vector2i]([Vector2i(-3,-3), Vector2i(-3,-2), Vector2i(3,-3), Vector2i(3,-2), Vector2i(-3,2), Vector2i(-3,3), Vector2i(3,2), Vector2i(3,3)])
+plate = Vector2i(8,-5)
+pools = Array[Rect2i]([Rect2i(-5,-5,2,4), Rect2i(4,-5,2,4), Rect2i(-5,2,2,4), Rect2i(4,2,2,4)])

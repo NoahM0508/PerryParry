@@ -7,8 +7,10 @@
 script = ExtResource("1")
 id = "ricochet"
 title = "Ricochet"
-description = "Adds wall bounces to shots and deflections. Half a point gives a 50% chance of an extra bounce."
+description = "Shots and reflections bounce up to five times, gaining up to 60% damage."
 icon = ExtResource("2")
-max_level = 2
-rarity_step = 0.5
+max_level = 5
+repeatable = true
+increase_amount = 0.5
+rarity_step = 0.2
 stat_name = "ricochet"

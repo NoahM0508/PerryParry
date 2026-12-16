@@ -1,0 +1,14 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://PerryParry/scripts/dungeon_room_template.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+floors = Array[Rect2i]([Rect2i(-9,-4,19,9), Rect2i(-6,-7,13,15)])
+cover_cells = Array[Vector2i]([Vector2i(-5,-3), Vector2i(5,-3), Vector2i(-5,3), Vector2i(5,3)])
+breakable_cells = Array[Vector2i]([Vector2i(4,-3), Vector2i(-4,3), Vector2i(-3,-5), Vector2i(3,5)])
+spawn_cells = Array[Vector2i]([Vector2i(-7,2), Vector2i(7,-2), Vector2i(4,-5)])
+landmark = "OSSUARY"
+hazards = Array[Vector2i]([Vector2i(-3,-2), Vector2i(-2,-2), Vector2i(2,2), Vector2i(3,2), Vector2i(-3,2), Vector2i(3,-2), Vector2i(-2,2), Vector2i(2,-2)])
+plate = Vector2i(-5,-5)
+pools = Array[Rect2i]([])

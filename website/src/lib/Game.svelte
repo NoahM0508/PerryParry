@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ArrowLeft, Maximize, Minimize } from 'lucide-svelte';
   import { base } from '$app/paths';
+  import Feedback from './Feedback.svelte';
   export let leave;
   let game;
   let panel;
@@ -10,6 +11,7 @@
   let failure = '';
   let loaded = false;
   let progress = 0;
+  let reporting = false;
   let src;
   const url = base + '/game/index.html';
 
@@ -35,7 +37,19 @@
     };
   });
   function focusGame() {
-    game?.contentDocument?.querySelector('canvas')?.focus();
+    if (!reporting) game?.contentDocument?.querySelector('canvas')?.focus();
+  }
+
+  function openReport() {
+    reporting = true;
+    const detail = { context: loaded ? 'Game menu' : 'Game loading' };
+    game?.contentWindow?.dispatchEvent(new CustomEvent('perry-feedback', { detail }));
+    return detail.context;
+  }
+
+  function closeReport() {
+    reporting = false;
+    focusGame();
   }
 
   // Godot's Web template owns the real byte progress and removes #status on startup.
@@ -71,11 +85,14 @@
   <header>
     <button on:click={() => loaded ? confirmExit.showModal() : leave()}><ArrowLeft size={17}/> Back</button>
     <strong>PERRY PARRY</strong>
-    {#if document.fullscreenEnabled}
-      <button class="icon" on:click={toggle} aria-label="Toggle fullscreen" title="Toggle fullscreen">
-        {#if fullscreen}<Minimize size={18}/>{:else}<Maximize size={18}/>{/if}
-      </button>
-    {/if}
+    <div class="tools">
+      <Feedback openReport={openReport} closeReport={closeReport}/>
+      {#if document.fullscreenEnabled}
+        <button class="icon" on:click={toggle} aria-label="Toggle fullscreen" title="Toggle fullscreen">
+          {#if fullscreen}<Minimize size={18}/>{:else}<Maximize size={18}/>{/if}
+        </button>
+      {/if}
+    </div>
   </header>
   <div class="screen">
     {#if src}
@@ -104,7 +121,12 @@
   section { width:100%; height:100%; display:grid; grid-template-rows:58px 1fr; align-items:center; background:#080808 }
   header { padding:0 3%; display:grid; grid-template-columns:1fr auto 1fr; align-items:center }
   header button { justify-self:start; display:flex; gap:10px; align-items:center; height:40px }
-  header .icon { justify-self:end }
+  .tools { display:flex; align-items:center; gap:16px; justify-self:end; margin:0 }
+  @media(max-width:600px) {
+    header { grid-template-columns:1fr auto; font-size:13px }
+    strong { display:none }
+    .tools { gap:6px }
+  }
   .screen { height:min(calc(100dvh - 58px),56.25vw); width:min(100%,calc((100dvh - 58px)*16/9)); position:relative; margin:auto }
   .fullscreen { grid-template-rows: 0 1fr }
   .fullscreen header { visibility:hidden }

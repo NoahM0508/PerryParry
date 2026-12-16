@@ -2,6 +2,7 @@ extends Area2D
 
 # The data file containing all our modular stats and visuals
 @export var stats: WeaponStats
+var runtime_state: Dictionary = {}
 
 @onready var weapon_sprite: Sprite2D = $WeaponSprite
 @onready var rarity_label: Label = $RarityLabel
@@ -28,7 +29,7 @@ func _process(_delta: float) -> void:
 
 	var pickup_pressed := Input.is_action_just_pressed("E")
 	if pickup_pressed and player_ref.has_method("pick_up_weapon"):
-		var success = player_ref.pick_up_weapon(stats)
+		var success = player_ref.pick_up_weapon(stats, runtime_state)
 		if success:
 			queue_free()
 

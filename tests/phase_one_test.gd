@@ -64,6 +64,8 @@ func test_player_feedback() -> void:
 
 func make_attacker() -> CharacterBody2D:
 	var foe := enemy_at(Vector2(280,120))
+	# These collision fixtures require a center-line shot.
+	foe.aim_error_limit = 0.0
 	foe.weapon.stats = load("res://PerryParry/resources/weapons/Common/starter_pistol.tres").duplicate()
 	foe.weapon.stats.fire_sound = null
 	foe.weapon.current_ammo = 8
@@ -133,9 +135,9 @@ func test_warnings() -> void:
 	player.position.x = 140
 	foe.change_state(foe.State.ATTACK)
 	foe._physics_process(0.01)
-	foe._physics_process(0.25)
+	foe._physics_process(foe.warning_duration * 0.75)
 	check(foe.attack_warning.urgent and foe.weapon.current_ammo == 8, "Warning changes color before release")
-	foe._physics_process(0.08)
+	foe._physics_process(foe.warning_duration * 0.26)
 	check(not foe.attack_warning.visible and foe.weapon.current_ammo == 7, "One shot after warning")
 	foe.weapon.can_shoot = true
 	foe._physics_process(0.7)
@@ -169,7 +171,7 @@ func test_breakable_cover() -> void:
 	foe._physics_process(0.01)
 	check(foe.attack_warning.visible, "Alert attacker warns before firing at combat cover")
 	var hp: int = player.health
-	foe._physics_process(0.35)
+	foe._physics_process(foe.warning_duration + 0.01)
 	await create_timer(0.25).timeout
 	check(block.current_health < 40 and player.health == hp, "Enemy projectile damages cover and stops before Perry")
 	foe.queue_free()

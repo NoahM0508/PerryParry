@@ -24,7 +24,15 @@ also supports touch. The music button controls the homepage track only.
 
 ## GitHub Pages
 
-From this folder, after exporting the latest Godot game:
+Pushes to main run **Deploy Perry Parry**. To redeploy, select that workflow
+in GitHub Actions, choose **Run workflow**, and select main. The workflow
+exports Web with Godot 4.8 stable, checks the site with Node 24, and runs
+`npm run deploy:pages`. It requests a Pages build explicitly because pushes
+using the Actions token do not trigger branch-based builds automatically.
+Keep Pages configured for the root of gh-pages.
+
+For local validation or manual publishing, export the game first, then use
+the commands below from this folder.
 
 - `npm run build:pages` builds for /PerryParry/ into pages-dist/ and checks
   the Godot loader, package sizes and static assets. It never pushes.
@@ -33,10 +41,5 @@ From this folder, after exporting the latest Godot game:
   Use only when ready to publish. Check distribution rights for all bundled
   content, including unused assets in the Godot pack. Git needs push access.
   This does not export Godot again, switch branches or commit to main.
-- Once the branch exists, open https://github.com/NoahM0508/PerryParry/settings/pages
-  and choose Deploy from a branch, gh-pages, / (root), then Save. Check the
-  Pages build in Actions and test https://noahm0508.github.io/PerryParry/.
-  Keep .nojekyll in the published root so _app is served.
-- For later releases, export Godot again after gameplay changes and repeat
-  `npm run deploy:pages`. Future pushes to gh-pages trigger Pages automatically.
-  The push is a normal fast-forward, never a force push.
+  The push is a normal fast-forward. Verify the Pages build in Actions and
+  test https://noahm0508.github.io/PerryParry/.

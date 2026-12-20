@@ -2,7 +2,6 @@ extends SceneTree
 
 const NAV = preload("res://PerryParry/scripts/level_navigation.gd")
 var enemy_scene: PackedScene
-const WALL = preload("res://PerryParry/scenes/destructible_wall.tscn")
 
 var failures: int = 0
 var checks: int = 0
@@ -149,7 +148,8 @@ func destructible_opening() -> void:
 	make_world()
 	add_wall(Vector2(320, 80), Vector2(32, 160))
 	add_wall(Vector2(320, 336), Vector2(32, 224))
-	var wall := WALL.instantiate()
+	# Load after autoloads are registered by the SceneTree script runner.
+	var wall = load("res://PerryParry/scenes/destructible_wall.tscn").instantiate()
 	wall.position = Vector2(320, 192)
 	wall.scale = Vector2(1, 2)
 	wall.destroy_delay = 0.5

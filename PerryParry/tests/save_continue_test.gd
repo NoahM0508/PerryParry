@@ -149,6 +149,23 @@ func run() -> void:
 	saves.quiet = 4
 	var pause = player.get_node("Camera2D/PauseMenu")
 	pause.toggle_pause()
+	# Exercise the recovery UI without requiring a browser or starting a download.
+	check(saves.save(player), "Live checkpoint for browser recovery")
+	var checkpoint := Store.read_file(saves.checkpoint_path)
+	pause.verifying_save = true
+	pause.toggle_pause()
+	pause._save_quit()
+	check(paused and pause.visible and current_scene == player.get_parent(), "Pending verification blocks resume and repeat quit")
+	pause.verifying_save = false
+	pause._offer_backup()
+	await process_frame
+	var recovery: Array[Node] = pause.find_children("*", "ConfirmationDialog", false, false)
+	check(recovery.size() == 1 and recovery[0].visible and recovery[0].ok_button_text == "Download backup", "Offer active run backup")
+	if not recovery.is_empty():
+		recovery[0].get_cancel_button().pressed.emit()
+		await process_frame
+	check(paused and pause.visible and m.records.current.run_id == original_id and Store.read_file(saves.checkpoint_path) == checkpoint, "Cancel keeps the run paused and checkpoint intact")
+	check(pause.find_children("*", "ConfirmationDialog", false, false).is_empty(), "Recovery dialog cleaned up")
 	pause._save_quit()
 	await scene_ready()
 	check(not current_scene.get_node("VBoxContainer/Continue").disabled and m.records.profile.history.is_empty(),"Save and quit does not retire")

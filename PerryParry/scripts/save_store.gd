@@ -38,6 +38,59 @@ static func sync() -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.force_fs_sync()
 
+# Godot 4.8 Web sync is asynchronous and has no success callback. Read the
+# committed IDBFS record, not the in-memory user:// file. Never create a DB
+# or change its schema. An unavailable or unfamiliar backend fails closed.
+const WEB_CHECK := """
+window.perryCheckSave = (path, expected) => {
+    const result = { state: "waiting" };
+    const fail = () => { result.state = "failed"; };
+    try {
+        const open = indexedDB.open("/userfs");
+        open.onupgradeneeded = () => open.transaction.abort();
+        open.onerror = open.onblocked = fail;
+        open.onsuccess = () => {
+            const db = open.result;
+            try {
+                const tx = db.transaction("FILE_DATA", "readonly");
+                const read = tx.objectStore("FILE_DATA").get(path);
+                tx.onabort = fail;
+                tx.oncomplete = () => {
+                    const bytes = read.result?.contents;
+                    result.state = bytes && new TextDecoder().decode(bytes) === expected
+                        ? "verified" : "retry";
+                };
+            } catch { fail(); }
+            finally { db.close(); }
+        };
+    } catch { fail(); }
+    return result;
+};
+true
+"""
+
+static func verify_web_save(tree: SceneTree, path: String) -> bool:
+	if not OS.is_userfs_persistent():
+		return false
+	var expected := read_file(path)
+	if expected.is_empty() or not JavaScriptBridge.eval(WEB_CHECK, true):
+		return false
+	var browser := JavaScriptBridge.get_interface("window")
+	var absolute := ProjectSettings.globalize_path(path)
+	var probe: JavaScriptObject = browser.perryCheckSave(absolute, expected)
+	for attempt in 25:
+		await tree.create_timer(0.2, true, false, true).timeout
+		match probe.state:
+			"verified": return true
+			"failed": return false
+			"waiting": continue
+		# A previous sync may have been in flight when Save & Quit started.
+		if attempt == 4:
+			sync()
+		if attempt < 24:
+			probe = browser.perryCheckSave(absolute, expected)
+	return false
+
 static func remove(path: String) -> bool:
 	return not FileAccess.file_exists(path) or DirAccess.remove_absolute(path) == OK
 

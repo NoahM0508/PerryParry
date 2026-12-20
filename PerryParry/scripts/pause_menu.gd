@@ -11,6 +11,7 @@ const MapView = preload("res://PerryParry/scripts/maze_map.gd")
 var save_button := Button.new()
 var leave_button: Button
 var save_hint: Label
+var verifying_save := false
 var _feedback_callback: JavaScriptObject
 
 func _ready() -> void:
@@ -230,6 +231,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_pause()
 
 func toggle_pause() -> void:
+	if verifying_save: return
 	var is_paused = not get_tree().paused
 	get_tree().paused = is_paused
 	visible = is_paused
@@ -251,13 +253,50 @@ func _on_resume_button_pressed() -> void:
 	toggle_pause()
 
 func _save_quit() -> void:
+	if verifying_save: return
 	var player = get_tree().get_first_node_in_group("Player")
 	if not UpgradeManager.saves.save(player):
 		save_hint.text = UpgradeManager.saves.error
 		return
+	if OS.has_feature("web"):
+		verifying_save = true
+		save_hint.text = "Checking browser storage..."
+		for button in actions.get_children():
+			button.disabled = true
+		var store := preload("res://PerryParry/scripts/save_store.gd")
+		if not await store.verify_web_save(get_tree(), UpgradeManager.saves.checkpoint_path):
+			verifying_save = false
+			for button in actions.get_children():
+				button.disabled = false
+			save_button.grab_focus()
+			_offer_backup()
+			return
 	get_tree().paused = false
 	UpgradeManager.reset_run_state()
 	get_tree().change_scene_to_file("res://PerryParry/scenes/main_menu.tscn")
+
+func _offer_backup() -> void:
+	save_hint.text = "Browser save unconfirmed. Download a backup before closing this tab."
+	var backup := preload("res://PerryParry/scripts/save_backup.gd").new(UpgradeManager, SettingsManager)
+	var text := backup.export_json()
+	if text.is_empty():
+		save_hint.text = "Browser save unconfirmed. " + backup.error
+		return
+	var dialog := ConfirmationDialog.new()
+	add_child(dialog)
+	dialog.title = "Browser save unconfirmed"
+	dialog.dialog_text = "Your run is still paused. Download a backup to keep this run."
+	dialog.ok_button_text = "Download backup"
+	dialog.cancel_button_text = "Stay paused"
+	dialog.confirmed.connect(func():
+		JavaScriptBridge.download_buffer(text.to_utf8_buffer(), "perry-parry.json", "application/json")
+		save_hint.text = "Check your downloads for perry-parry.json before closing this tab."
+	)
+	dialog.visibility_changed.connect(func():
+		if not dialog.visible: dialog.queue_free()
+	)
+	Style.dialog(dialog)
+	dialog.popup_centered()
 
 func _on_quit_to_menu_button_pressed() -> void:
 	if not UpgradeManager.records.practice and not UpgradeManager.records.current.is_empty() and not UpgradeManager.records.current.wins:

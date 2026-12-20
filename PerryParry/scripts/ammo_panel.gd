@@ -6,7 +6,7 @@ extends PanelContainer
 @onready var reload_indicator = $MarginContainer/HBoxContainer/ReloadingIndicator
 
 var current_weapon = null
-var rounds := TextureProgressBar.new()
+@onready var rounds := TextureProgressBar.new()
 const Style := preload("res://PerryParry/scripts/upgrade_skin.gd")
 
 func _ready() -> void:

@@ -28,10 +28,10 @@ func _update_balance(amount: int) -> void:
 	balance.text = str(amount)
 
 const Style := preload("res://PerryParry/scripts/upgrade_skin.gd")
-var mode_label := Label.new()
-var class_label := Label.new()
-var points_label := Label.new()
-var vitals := VBoxContainer.new()
+@onready var mode_label := Label.new()
+@onready var class_label := Label.new()
+@onready var points_label := Label.new()
+@onready var vitals := VBoxContainer.new()
 var hero_ref
 var badge_refresh := 0.0
 

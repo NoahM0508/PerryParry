@@ -8,7 +8,7 @@ const MapView = preload("res://PerryParry/scripts/maze_map.gd")
 @onready var map_view := MapView.new()
 @onready var options := Button.new()
 @onready var panel := preload("res://PerryParry/scripts/options_panel.gd").new()
-var save_button := Button.new()
+@onready var save_button := Button.new()
 var leave_button: Button
 var save_hint: Label
 var verifying_save := false

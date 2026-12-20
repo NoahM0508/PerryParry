@@ -18,15 +18,13 @@ config/icon="res://icon.svg"
 [autoload]
 
 SettingsManager="*res://PerryParry/scripts/settings_manager.gd"
-UpgradeManager="*uid://bw81syfae4g35"
+UpgradeManager="*res://PerryParry/scripts/UpgradeManager.gd"
 MusicManager="*res://PerryParry/scripts/music_manager.gd"
 
 [display]
 
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-mouse_cursor/custom_image="uid://b76ontoembe26"
-mouse_cursor/custom_image_hotspot=Vector2(32, 32)
 
 [editor_plugins]
 
@@ -35,10 +33,6 @@ enabled=PackedStringArray()
 [global_group]
 
 Player=""
-
-[gui]
-
-theme/custom_font="uid://eblowcl0k1ie"
 
 [input]
 

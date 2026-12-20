@@ -34,6 +34,10 @@ func _add_pad_defaults() -> void:
 		InputMap.action_add_event(action, motion)
 
 func _ready() -> void:
+	# On a clean checkout the project settings load before the first asset
+	# import. Apply the same defaults here, before the first scene is built.
+	ThemeDB.get_default_theme().default_font = preload("res://PerryParry/assets/Extra/BoldPixels.ttf")
+	Input.set_custom_mouse_cursor(preload("res://PerryParry/assets/Extra/Crosshair.png"), Input.CURSOR_ARROW, Vector2(32, 32))
 	if get_tree().get_script() == null:
 		preload("res://PerryParry/scripts/save_store.gd").recover("user://")
 	process_mode = PROCESS_MODE_ALWAYS

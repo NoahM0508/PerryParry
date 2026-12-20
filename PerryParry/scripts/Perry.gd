@@ -106,6 +106,7 @@ var is_parrying: bool = false
 var parry_cooldown_timer: float = 0.0
 var pending_upgrade_queue: Array[String] = []
 var upgrade_in_progress: bool = false
+var active_upgrade_screen: CanvasLayer
 var passive_regen_bank: float = 0.0
 var crit_overload_timer: float = 0.0
 const ECHO_COOLDOWN := 0.6
@@ -488,6 +489,15 @@ func get_crit_overload_bonus() -> float:
 	return combat_stats.crit_bonus if has_crit_overload_bonus() else 0.0
 
 func die() -> void:
+	# A shard can open the picker earlier in the same physics callback.
+	# Cancel without emitting upgrade_finished, which would heal or rebuild.
+	pending_upgrade_queue.clear()
+	if is_instance_valid(active_upgrade_screen):
+		active_upgrade_screen.hide()
+		active_upgrade_screen.queue_free()
+		active_upgrade_screen = null
+		get_tree().paused = false
+	upgrade_in_progress = false
 	UpgradeManager.records.finish(UpgradeManager, self, true)
 	print("Player died")
 	clear_dash_exceptions()
@@ -923,6 +933,7 @@ func grant_free_level(parry: bool) -> void:
 		gain_xp(xp_to_next_level)
 
 func gain_xp(amount: int) -> void:
+	if health <= 0: return
 	current_xp += amount
 	while current_xp >= xp_to_next_level:
 		level_up()
@@ -939,6 +950,7 @@ func level_up() -> void:
 		process_upgrade_queue()
 
 func process_upgrade_queue() -> void:
+	if health <= 0: return
 	upgrade_in_progress = true
 	var viewport := get_viewport()
 	var previous_cursor := viewport.get_mouse_position()
@@ -953,11 +965,13 @@ func process_upgrade_queue() -> void:
 		var pool_type: String = pending_upgrade_queue.pop_front()
 
 		var screen = upgrade_screen.instantiate()
+		active_upgrade_screen = screen
 		get_tree().current_scene.add_child(screen)
 
 		screen.open_upgrade_screen(upgrades, pool_type)
 
 		var skipped: bool = await screen.upgrade_finished
+		active_upgrade_screen = null
 		if skipped:
 			heal(UpgradeManager.skip_heal_amount)
 		else:
@@ -974,6 +988,7 @@ func process_upgrade_queue() -> void:
 	invincibility_timer = max(invincibility_timer, 0.5)
 
 func gain_parry_xp(amount: int) -> void:
+	if health <= 0: return
 	current_parry_xp += amount
 	while current_parry_xp >= parry_xp_to_next:
 		parry_level_up()

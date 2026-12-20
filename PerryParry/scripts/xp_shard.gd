@@ -44,7 +44,7 @@ func _physics_process(delta: float) -> void:
 		global_position = global_position.move_toward(target.global_position, move_speed * delta)
 
 func _on_body_entered(body: Node) -> void:
-	if body.is_in_group("Player") and not is_queued_for_deletion():
+	if body.is_in_group("Player") and not is_queued_for_deletion() and body.health > 0:
 		if bonus_coin or extra_coins > 0:
 			UpgradeManager.coins += extra_coins + int(bonus_coin)
 		if body.has_method("gain_xp"):

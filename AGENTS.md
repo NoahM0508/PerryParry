@@ -17,7 +17,7 @@
 
 ## Core Scripts Map (`PerryParry/scripts/`)
 - `Perry.gd` — Player controller, movement, dash (0.10s protection, Dash Strike +25% reach), active parry arc (60°–160°), HP/shield/armor.
-- `UpgradeManager.gd` — Autoload singleton: player/parry/core decks (31 cards), `ONE-TIME` offer badges, unseen-card reroll priority, run state, `user://build.cfg`, `user://records.json` persistence.
+- `UpgradeManager.gd` — Autoload singleton: player/parry/core decks (45 cards, 21 Player, 15 Parry, 9 Core), `ONE-TIME` offer badges, unseen-card reroll priority, run state, `user://build.cfg`, `user://records.json` persistence.
 - `SettingsManager.gd` — Autoload singleton: `user://settings.cfg` (audio buses, display rollback, HUD scale 75–130%, zoom 65–150%, lighting, input remaps).
 - `base_enemy.gd` — 6-state enemy FSM, wind-up warnings (`0.32s` default), dodging, shot leading, cover/healing rules (healing requires cover).
 - `enemy_roles.gd` & `enemy_loadouts.gd` — Slime, frog skirmisher, beaver sentry, elites (Warden/Tempest), AI tier equipment rules.

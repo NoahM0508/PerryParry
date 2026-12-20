@@ -19,7 +19,10 @@ func run() -> void:
 	for upgrade in manager.player_upgrades + manager.parry_upgrades + manager.core_upgrades:
 		check(not ids.has(upgrade.id) and not upgrade.id.is_empty(), "unique card " + upgrade.id)
 		ids[upgrade.id] = true
-	check(ids.size() == 31, "all cards loaded")
+	check(manager.player_upgrades.size() == 21, "21 Player cards")
+	check(manager.parry_upgrades.size() == 15, "15 Parry cards")
+	check(manager.core_upgrades.size() == 9, "9 Core cards")
+	check(ids.size() == 45, "45 unique cards")
 	check(Catalog.pools.size() == 6 and Catalog.CATALOG.size() == 17, "all rarities and equipment")
 	for data in Catalog.CATALOG:
 		var projectile = data.projectile_scene.instantiate()
@@ -104,10 +107,21 @@ func overtime(manager) -> void:
 	var peak_enemies := 0
 	var peak_shots := 0
 	var retired := 0
+	var eligible := 0
+	var initial_xp: int = player.current_xp
+	# node_added runs before _ready merges a distant shard into another stack.
+	var ledger := {"issued": 0}
+	var track_drop := func(node: Node):
+		if node.is_in_group("OvertimeXP"):
+			ledger.issued += node.xp_amount
+	node_added.connect(track_drop)
 	var minutes := 5 if "long" in OS.get_cmdline_user_args() else 1
 	var initial_nodes := get_node_count()
 	for i in range(3600 * minutes):
 		await physics_frame
+		# Make the long fixture cover the non-dropping guardian on every seed.
+		if i == 178 * 60:
+			director.events.pending = "Guardian Return"
 		if i % 3600 == 3599:
 			print("Minute ", (i+1)/3600.0, " nodes ",get_node_count()," orphans ",Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 		var active := get_node_count_in_group("Enemies")
@@ -115,18 +129,28 @@ func overtime(manager) -> void:
 		peak_shots = maxi(peak_shots, get_node_count_in_group("Projectiles"))
 		if i%300 == 299:
 			for enemy in get_nodes_in_group("Enemies").slice(0,4):
+				if enemy.xp_shard_scene:
+					eligible += 1
+				else:
+					check(enemy.is_in_group("Boss") and enemy.trial and enemy.overtime_spawn, "Only returning guardians can lack an XP drop")
 				enemy.die()
 				retired += 1
 	await create_timer(0.6).timeout
-	var unclaimed := get_nodes_in_group("OvertimeXP")
-	print("Unclaimed XP stacks ",unclaimed.size(),", equipment ",get_node_count_in_group("FloorWeapons"))
-	check(unclaimed.size() <= 64, "idle XP stacks bounded")
-	var expected: int = manager.enemy_xp(manager.ai_level) * retired
-	check(expected == 20 * retired, "flat overtime XP per defeat")
-	var total: int = player.current_xp
-	for shard in unclaimed:
-		total += shard.xp_amount
-	check(total >= expected, "no XP lost during consolidation")
+	node_added.disconnect(track_drop)
+	var distant := 0
+	var loose := 0
+	for shard in get_nodes_in_group("OvertimeXP"):
+		if shard.is_queued_for_deletion(): continue
+		loose += shard.xp_amount
+		if not shard._in_range(): distant += 1
+	var collected: int = player.current_xp - initial_xp
+	print("Overtime XP eligible ", eligible, ", issued ", ledger.issued, ", collected ", collected, ", loose ", loose)
+	check(distant <= 64, "distant XP stacks bounded")
+	check(manager.enemy_xp(manager.ai_level) == 20 and eligible > 0, "flat overtime XP per eligible defeat")
+	if minutes == 5:
+		check(retired > eligible, "Guardian Return covered in long fixture")
+	check(ledger.issued == 20 * eligible, "one base drop per eligible scripted defeat")
+	check(collected + loose == ledger.issued, "no XP lost or duplicated during consolidation")
 	print("OVERTIME peak enemies ",peak_enemies,", peak projectiles ",peak_shots,", defeated ",retired)
 	check(peak_enemies > 5 and peak_enemies <= 18 and retired > 18 and peak_shots > 0, "tier 10 population and churn")
 	manager.reset_run_state()

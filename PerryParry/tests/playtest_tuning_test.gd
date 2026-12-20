@@ -77,6 +77,7 @@ func run() -> void:
 	player.take_damage(36)
 	check(player.world_health.visible and player.world_health.value == player.max_health - 36, "World bar shows missing health")
 	await shot("player-health")
+	await check_health_prompts(maze, player)
 	player.heal(10)
 	check(player.world_health.value == player.health and player.world_health.visible, "Partial healing updates bar")
 	player.heal(999)
@@ -158,3 +159,43 @@ func run() -> void:
 		quit(1)
 	else:
 		root.get_node("MusicManager").request_quit()
+
+func bounds(control: Control) -> Rect2:
+	return control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
+
+func check_health_prompts(maze, player) -> void:
+	var foe = maze.Enemy.instantiate()
+	maze.add_child(foe)
+	foe.set_physics_process(false)
+	foe.can_attack = false
+	var bar: Control = foe.health_bar
+	var hint: Label = maze.map_hint
+	var merchant = maze.Site.new()
+	merchant.kind = "merchant"
+	maze.add_child(merchant)
+	var home: Vector2 = merchant.prompt.position
+	var old_size := root.size
+	var old_scale := root.content_scale_size
+	for size in [Vector2i(960,540), Vector2i(1152,648), Vector2i(1920,1080)]:
+		root.content_scale_size = size
+		root.size = size
+		await process_frame
+		await process_frame
+		var inverse := bar.get_canvas_transform().affine_inverse()
+		foe.global_position += inverse.basis_xform(bounds(hint).get_center() - bounds(bar).get_center())
+		merchant.global_position += player.world_health.get_global_rect().get_center() - merchant.prompt.get_global_rect().get_center()
+		await physics_frame
+		await process_frame
+		await process_frame
+		check(bounds(bar).intersects(bounds(hint)) and bar.is_visible_in_tree() and not hint.visible, "Enemy HP takes priority at %s" % size)
+		check(merchant.prompt.visible and merchant.prompt.text.contains("GUARDED") and not bounds(merchant.prompt).intersects(bounds(player.world_health)), "Guarded prompt clears HP at %s" % size)
+		foe.position = player.position + Vector2.LEFT * 120
+		merchant.position = player.position + Vector2.RIGHT * 220
+		await physics_frame
+		await process_frame
+		await process_frame
+		check(hint.visible and merchant.prompt.position == home, "Prompts reset at %s" % size)
+	foe.free()
+	merchant.free()
+	root.content_scale_size = old_scale
+	root.size = old_size

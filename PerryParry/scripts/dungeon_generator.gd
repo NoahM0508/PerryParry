@@ -372,13 +372,28 @@ func _gate(room: Dictionary) -> void:
 
 func _update_map_hint() -> void:
 	var events := InputMap.action_get_events("map")
-	map_hint.visible = not map_panel.visible and not events.is_empty()
 	if events.is_empty():
+		map_hint.text = ""
+		map_hint.hide()
 		return
 	var binding := events[0].as_text().replace(" - Physical", "").replace(" (Physical)", "")
 	if events[0] is InputEventJoypadButton:
 		binding = "Pad " + str(events[0].button_index)
 	map_hint.text = "Press '%s' for minimap" % binding
+	map_hint.visible = not map_panel.visible
+
+func _process(_delta: float) -> void:
+	if map_panel.visible or map_hint.text.is_empty(): return
+	# The hint lives on the scaled HUD while health bars move with the camera.
+	var hint_rect := map_hint.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, map_hint.size)
+	for enemy in get_tree().get_nodes_in_group("Enemies"):
+		var bar: Control = enemy.get("health_bar")
+		if not bar or not bar.is_visible_in_tree(): continue
+		var rect := bar.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, bar.size)
+		if hint_rect.intersects(rect):
+			map_hint.hide()
+			return
+	map_hint.show()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("map"):

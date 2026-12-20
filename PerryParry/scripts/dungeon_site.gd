@@ -11,6 +11,7 @@ const COLORS := {"merchant":Color("ffdb70"), "ember":Color("ff985b"), "stone":Co
 const COST := {"heal":3, "full":15, "intro":3, "reroll":10, "parry":25, "player":30, "hp":35, "item":20}
 const STOCK := [WeaponStats.Rarity.RARE, WeaponStats.Rarity.EPIC, WeaponStats.Rarity.LEGENDARY]
 const REACH := 58.0
+const PROMPT_HOME := Vector2(-112, -50)
 
 var kind: String
 var room_id: Vector2i
@@ -60,7 +61,7 @@ func _ready() -> void:
 	var bob := create_tween().set_loops()
 	bob.tween_property(emblem,"position:y",-29,0.65)
 	bob.tween_property(emblem,"position:y",-25,0.65)
-	prompt.position = Vector2(-112,-50)
+	prompt.position = PROMPT_HOME
 	prompt.size.x = 224
 	prompt.z_index = 6
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -111,6 +112,11 @@ func _in_reach() -> bool:
 func _physics_process(_delta: float) -> void:
 	if get_tree().paused:
 		return
+	# Always test the original position so the label stays put until clear.
+	var home := Rect2(PROMPT_HOME, prompt.size)
+	var bar: Control = player.world_health if is_instance_valid(player) else null
+	var obstructed := bar != null and bar.visible and (global_transform * home).grow(3).intersects(bar.get_global_rect())
+	prompt.position.y = 26.0 if obstructed else PROMPT_HOME.y
 	var close := _in_reach()
 	if nearby != close:
 		nearby = close

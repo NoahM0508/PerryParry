@@ -50,12 +50,8 @@ jobs:
       - name: Export Web preset
         run: |
           godot --version
-          godot --headless --path . --import
-          set -o pipefail
-          godot --headless --path . --export-release Web 2>&1 | tee "$RUNNER_TEMP/export.log"
-          if grep -q 'ERROR:' "$RUNNER_TEMP/export.log"; then
-            exit 1
-          fi
+          tools/godot-checked.sh --import
+          tools/godot-checked.sh --export-release Web
 
       - name: Check Svelte site
         working-directory: PerryParry/website

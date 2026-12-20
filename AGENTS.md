@@ -37,7 +37,7 @@
 ## Verification Command
 Run from repo root (`project.godot` directory):
 ```bash
-godot --headless --path . --script res://PerryParry/tests/<test_name>.gd
+XDG_DATA_HOME="$(mktemp -d)" tools/godot-checked.sh --script res://PerryParry/tests/<test_name>.gd
 ```
 - **Available Tests (`PerryParry/tests/`):** `combat_upgrade_test.gd`, `upgrade_flow_test.gd`, `dungeon_test.gd`, `navigation_test.gd`, `doorway_test.gd`, `backtrack_test.gd`, `difficulty_test.gd`, `boss_phases_test.gd`, `expansion_test.gd`, `polish_test.gd`, `playtest_tuning_test.gd`, `run_balance_test.gd`, `vault_loot_test.gd`, `encounter_test.gd`, `stability_test.gd`, `controller_test.gd`, `lighting_test.gd`, `descent_test.gd`, `records_test.gd`, `mastery_test.gd`, `class_abilities_test.gd`, `respawn_test.gd`, `environment_test.gd`, `patrol_test.gd`, `run_insights_test.gd`.
 - Always check logs for script errors and the final failure count, not just exit code `0`.

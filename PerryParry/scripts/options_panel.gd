@@ -4,6 +4,8 @@ const Style = preload("res://PerryParry/scripts/upgrade_skin.gd")
 @onready var content := VBoxContainer.new()
 var message: Label
 var waiting := ""
+var confirming_reset := false
+var seconds_left := 0
 var previous := {}
 @onready var rollback := Timer.new()
 var origin: Control
@@ -27,6 +29,7 @@ func _ready() -> void:
 	center.add_child(frame)
 	frame.add_child(content)
 	content.add_theme_constant_override("separation", 12)
+	set_process(false)
 	rollback.one_shot = true
 	rollback.ignore_time_scale = true
 	rollback.timeout.connect(_revert)
@@ -74,6 +77,7 @@ func _binding_label(action: String) -> String:
 	return " / ".join(names) if not names.is_empty() else "Unbound"
 
 func _build() -> void:
+	confirming_reset = false
 	_clear()
 	var title := _label(content, "SETTINGS", Color("ffda86"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -94,7 +98,7 @@ func _build() -> void:
 	var footer := HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_child(footer)
-	Style.action(_button(footer, "Reset defaults", _reset),false,true)
+	Style.action(_button(footer, "Reset defaults", _confirm_reset),false,true)
 	_button(footer, "Apply & back", _apply, true)
 	selected.grab_focus()
 
@@ -188,13 +192,20 @@ func _listen(action: String) -> void:
 	waiting = action
 	binding_buttons[action].text = "Press a key or button"
 	Style.action(binding_buttons[action],true)
-	message.text = "Binding " + SettingsManager.ACTIONS[action] + "   /   Esc cancels"
+	message.text = "Binding " + SettingsManager.ACTIONS[action] + "   /   Esc or pad Pause cancels"
 
 func _input(event: InputEvent) -> void:
 	if not visible or not event.is_pressed() or event.is_echo():
 		return
 	var cancel: bool = event is InputEventKey and event.keycode == KEY_ESCAPE
+	if confirming_reset:
+		if cancel or event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_build()
+		return
 	if not waiting.is_empty():
+		if event is InputEventJoypadButton and event.is_action_pressed("pause"):
+			cancel = true
 		if not (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton):
 			return
 		get_viewport().set_input_as_handled()
@@ -212,6 +223,13 @@ func _input(event: InputEvent) -> void:
 		else:
 			_revert()
 
+func _confirm_reset() -> void:
+	confirming_reset = true
+	_clear()
+	_label(content, "Reset all settings and custom controls?", Style.GOLD)
+	_button(content, "Cancel", _build, true).grab_focus()
+	Style.action(_button(content, "Reset everything", _reset), false, true)
+
 func _reset() -> void:
 	SettingsManager.reset_defaults()
 	_build()
@@ -221,7 +239,9 @@ func _apply() -> void:
 	for key in ["Mode","Size","VSync"]:
 		if previous[key] != SettingsManager.values[key]:
 			_clear()
-			_label(content, "Keep display changes? Reverting in 12 seconds.")
+			message = _label(content, "Keep display changes? Reverting in 12 seconds.")
+			seconds_left = 12
+			set_process(true)
 			_button(content, "Keep", _close, true).grab_focus()
 			_button(content, "Revert", _revert)
 			rollback.start(12)
@@ -229,7 +249,14 @@ func _apply() -> void:
 			return
 	_close()
 
+func _process(_delta: float) -> void:
+	var remaining := ceili(rollback.time_left)
+	if remaining != seconds_left:
+		seconds_left = remaining
+		message.text = "Keep display changes? Reverting in %d s." % remaining
+
 func _revert() -> void:
+	set_process(false)
 	rollback.stop()
 	for key in ["Mode","Size","VSync"]:
 		SettingsManager.values[key] = previous[key]
@@ -237,6 +264,7 @@ func _revert() -> void:
 	_build()
 
 func _close() -> void:
+	set_process(false)
 	rollback.stop()
 	SettingsManager.save()
 	hide()

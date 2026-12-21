@@ -35,6 +35,7 @@ func _run() -> void:
 	for i in 16:
 		for gap in [-12,-8,8,12]:
 			await fire(22000,100,Vector2.ZERO,gap,absi(gap) == 8,i * PI / 8)
+	await aim_probe(weapon)
 	var first := enemy_at(Vector2(38,306))
 	var second := enemy_at(Vector2(90,298))
 	await physics_frame
@@ -80,3 +81,44 @@ func fire(speed: float, distance: int, motion: Vector2, offset: int, expected: b
 		"speed %.1f range %d motion %s offset %d angle %.3f expected hit %s" % [speed,distance,motion,offset,angle,expected])
 	enemy.queue_free()
 	await clear_projectiles()
+
+# Compare real weapon fire at a target point with the campaign bot's stick
+# input. A bullet that never crossed the body is an aim miss, not tunneling.
+func aim_probe(weapon) -> void:
+	for direct in [true,false]:
+		var hits := 0
+		var crossings := 0
+		for i in 8:
+			var axis := Vector2.RIGHT.rotated(i * PI / 4)
+			for distance in [48,128,384,768,950]:
+				var target: Vector2 = player.position + axis * distance
+				var enemy := enemy_at(target)
+				var body_shape: CollisionShape2D = enemy.get_node("CollisionShape2D")
+				enemy.position -= body_shape.position
+				await physics_frame
+				await physics_frame
+				weapon.restore_ammo(1)
+				player.stick_aim = axis
+				if direct:
+					weapon.aim_at_point(target)
+					weapon.fire_weapon(weapon.aim_direction, player)
+				else:
+					player.weapon_holder.fire()
+				var shot := get_first_node_in_group("Projectiles") as Projectile
+				if not shot:
+					check(false, "Expected a live Luger shot")
+					return
+				var shape: CollisionShape2D = shot.get_node("CollisionShape2D")
+				var offset := absf((target - shape.global_position).cross(shot.direction))
+				var width := shape.shape.get_rect().size.y * absf(shape.global_scale.y)
+				var radius := body_shape.shape.get_rect().size.x * absf(body_shape.global_scale.x) / 2
+				var crosses := offset <= radius + width / 2
+				crossings += int(crosses)
+				for frame in 60: await physics_frame
+				var hit: bool = enemy.current_health < 100
+				hits += int(hit)
+				check(hit == crosses and (not direct or hit), "Aim direct %s angle %d distance %d path offset %.2f" % [direct,i,distance,offset])
+				enemy.queue_free()
+				await clear_projectiles()
+		print("Aim direct ", direct, " / 40 fired / ",crossings," crossings / ",hits," hits")
+	player.stick_aim = Vector2.ZERO

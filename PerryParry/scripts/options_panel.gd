@@ -7,7 +7,8 @@ var waiting := ""
 var previous := {}
 @onready var rollback := Timer.new()
 var origin: Control
-var bindings_tab := false
+enum Tab { GENERAL, ACCESSIBILITY, CONTROLS }
+var tab := Tab.GENERAL
 var binding_buttons := {}
 
 func _ready() -> void:
@@ -80,17 +81,36 @@ func _build() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_child(tabs)
-	var general := _button(tabs,"Audio & Display",_select_tab.bind(false),not bindings_tab)
-	var controls := _button(tabs,"Controls",_select_tab.bind(true),bindings_tab)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 42)
-	content.add_child(columns)
+	var selected: Button
+	for index in Tab.size():
+		var button := _button(tabs, ["Audio & Display", "Accessibility", "Controls"][index], _select_tab.bind(index), tab == index)
+		if tab == index: selected = button
+	if tab == Tab.CONTROLS:
+		_controls()
+	else:
+		_preferences()
+	message = _label(content, "Select a binding to change it" if tab == Tab.CONTROLS else "", Color("ffdb89"))
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var footer := HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_child(footer)
+	Style.action(_button(footer, "Reset defaults", _reset),false,true)
+	_button(footer, "Apply & back", _apply, true)
+	selected.grab_focus()
+
+func _select_tab(next: Tab) -> void:
+	if tab != next:
+		tab = next
+		_build()
+
+func _preferences() -> void:
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 4)
-	columns.add_child(left)
-	left.visible = not bindings_tab
-	_label(left, "AUDIO & WORLD", Color("91ecd3"))
-	for key in ["Master","Music","SFX","Zoom","GUI","Shake","Lighting"]:
+	content.add_child(left)
+	var access := tab == Tab.ACCESSIBILITY
+	_label(left, "VISIBILITY & MOTION" if access else "AUDIO", Color("91ecd3"))
+	var keys := ["Zoom","GUI","Shake","Lighting"] if access else ["Master","Music","SFX"]
+	for key in keys:
 		var row := _row(left, {"Zoom":"Camera zoom","GUI":"HUD scale","Shake":"Screen shake"}.get(key, key))
 		var slider := HSlider.new()
 		Style.slider(slider)
@@ -106,16 +126,22 @@ func _build() -> void:
 			SettingsManager.values[key] = int(value)
 			readout.text = "%d%%" % value
 			SettingsManager.apply_live())
-	_choices(left, "Effects", ["Steady light", "Dynamic light"])
+	if access:
+		_choices(left, "Effects", ["Steady light", "Dynamic light"], "Lighting effects")
+		_choices(left, "ReducedImpacts", ["Full", "Reduced"], "Impact effects")
+		_choices(left, "ClearWarnings", ["Standard", "High contrast"], "Attack warnings")
+		_label(left, "Reduced impacts hide hit sparks and impact flashes.", Color("91ecd3"))
+		return
 	_label(left, "DISPLAY", Color("91ecd3"))
 	if not OS.has_feature("web"):
 		_choices(left, "Mode", ["Windowed", "Borderless", "Exclusive fullscreen"])
 		_choices(left, "Size", SettingsManager.SIZES.map(func(s): return "%d x %d" % [s.x,s.y]))
 		_choices(left, "VSync", ["Off","On"])
 	_choices(left, "FPS", ["Unlimited","60","90","120","144","165","240"])
+
+func _controls() -> void:
 	var right := VBoxContainer.new()
-	columns.add_child(right)
-	right.visible = bindings_tab
+	content.add_child(right)
 	binding_buttons.clear()
 	_label(right, "CONTROLS", Color("91ecd3"))
 	var grid := GridContainer.new()
@@ -133,19 +159,6 @@ func _build() -> void:
 		b.clip_text = true
 		b.tooltip_text = key_name
 		b.custom_minimum_size.y = 30
-	message = _label(content, "Select a binding to change it" if bindings_tab else "", Color("ffdb89"))
-	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var footer := HBoxContainer.new()
-	footer.alignment = BoxContainer.ALIGNMENT_CENTER
-	content.add_child(footer)
-	Style.action(_button(footer, "Reset defaults", _reset),false,true)
-	_button(footer, "Apply & back", _apply, true)
-	(controls if bindings_tab else general).grab_focus()
-
-func _select_tab(bindings: bool) -> void:
-	if bindings_tab != bindings:
-		bindings_tab = bindings
-		_build()
 
 func _row(parent: Node, caption: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -153,9 +166,10 @@ func _row(parent: Node, caption: String) -> HBoxContainer:
 	_label(row, caption).custom_minimum_size.x = 146
 	return row
 
-func _choices(parent: Node, key: String, items: Array) -> void:
-	var row := _row(parent, key)
+func _choices(parent: Node, key: String, items: Array, caption := "") -> void:
+	var row := _row(parent, caption if caption else key)
 	var menu := OptionButton.new()
+	menu.name = key
 	Style.action(menu, false)
 	menu.get_popup().add_theme_stylebox_override("panel",Style.box(Style.PANEL,Color.WHITE))
 	menu.get_popup().add_theme_font_override("font",Style.FONT)
@@ -167,12 +181,12 @@ func _choices(parent: Node, key: String, items: Array) -> void:
 	row.add_child(menu)
 	menu.item_selected.connect(func(index):
 		SettingsManager.values[key] = index
-		if key == "Effects":
+		if key in ["Effects", "ReducedImpacts"]:
 			SettingsManager.lighting_changed.emit())
 
 func _listen(action: String) -> void:
 	waiting = action
-	binding_buttons[action].text = "Press a key..."
+	binding_buttons[action].text = "Press a key or button"
 	Style.action(binding_buttons[action],true)
 	message.text = "Binding " + SettingsManager.ACTIONS[action] + "   /   Esc cancels"
 

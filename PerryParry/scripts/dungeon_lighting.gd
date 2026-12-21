@@ -63,8 +63,9 @@ func refresh() -> void:
 	dynamic = SettingsManager.values.Effects == 1
 	visible = strength > 0.0
 	set_process(visible)
-	if not dynamic or not visible:
+	if not dynamic or not visible or SettingsManager.values.ReducedImpacts:
 		flashes.clear()
+	if not dynamic or not visible:
 		shot_count = 0
 		foe_count = 0
 	if visible:
@@ -204,7 +205,7 @@ func _draw_combat() -> void:
 			break
 
 func flash_at(at: Vector2, diameter: float, color: Color, duration: float) -> void:
-	if not visible or not dynamic or duration <= 0:
+	if not visible or not dynamic or duration <= 0 or SettingsManager.values.ReducedImpacts:
 		return
 	var point := to_local(at)
 	for flash in flashes:

@@ -8,7 +8,7 @@ const SIZES := [Vector2i(960,540), Vector2i(1152,648), Vector2i(1280,720), Vecto
 const MODES := [Window.MODE_WINDOWED, Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 const FPS := [0, 60, 90, 120, 144, 165, 240]
 const ACTIONS := {"Left":"Left", "Right":"Right", "Up":"Up", "Down":"Down", "Space":"Parry", "L_Shift":"Dash", "Left Click":"Shoot", "Reload":"Reload", "Swap_Weapon":"Swap", "Q":"Drop", "E":"Pick up", "map":"Map", "pause":"Pause", "ui_accept":"Confirm"}
-const DEFAULTS := {"Master":100, "Music":100, "SFX":100, "Zoom":100, "GUI":120, "Shake":60, "Mode":0, "Size":1, "VSync":1, "FPS":0, "Lighting":85, "Effects":1}
+const DEFAULTS := {"Master":100, "Music":100, "SFX":100, "Zoom":100, "GUI":120, "Shake":60, "Mode":0, "Size":1, "VSync":1, "FPS":0, "Lighting":85, "Effects":1, "ClearWarnings":0, "ReducedImpacts":0}
 var values := DEFAULTS.duplicate()
 var defaults := {}
 var bindings := {}
@@ -102,7 +102,7 @@ func bounded(key: String, value: int) -> int:
 		"Mode": return clampi(value, 0, MODES.size()-1)
 		"Size": return clampi(value, 0, SIZES.size()-1)
 		"FPS": return clampi(value, 0, FPS.size()-1)
-		"VSync", "Effects": return clampi(value, 0, 1)
+		"VSync", "Effects", "ClearWarnings", "ReducedImpacts": return clampi(value, 0, 1)
 		"Zoom": return clampi(value, 65, 150)
 		"GUI": return clampi(value, 75, 130)
 		"Shake": return clampi(value, 0, 150)

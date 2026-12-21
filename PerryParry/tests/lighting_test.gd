@@ -133,7 +133,20 @@ func run() -> void:
 	foe.position = player.position + Vector2(112,0)
 	maze.add_child(foe)
 	foe.set_physics_process(false)
+	settings.values.ClearWarnings = 1
+	foe.attack_warning.show_progress(0.69)
+	check(foe.attack_warning.contrast and not foe.attack_warning.urgent, "High contrast early warning")
+	foe.attack_warning.show_progress(0.70)
+	check(foe.attack_warning.urgent, "Urgent cue at existing threshold")
+	settings.values.ClearWarnings = 0
 	foe.attack_warning.show_progress(0.8)
+	check(not foe.attack_warning.contrast and foe.attack_warning.urgent, "Standard cue restored")
+	settings.values.ReducedImpacts = 1
+	settings.apply_live()
+	lights.flash_at(player.global_position,48,Color.WHITE,0.16)
+	check(lights.flashes.is_empty() and lights.dynamic, "Reduced impacts preserve dynamic lighting without flashes")
+	settings.values.ReducedImpacts = 0
+	settings.apply_live()
 	player.stick_aim = Vector2.RIGHT
 	player.execute_parry()
 	FX.burst(player,player.global_position,FX.SHOCK,95,Color.WHITE,0.5)

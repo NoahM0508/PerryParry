@@ -65,7 +65,22 @@ func run() -> void:
 	settings.open()
 	await settle()
 	fits(settings.content.get_parent(),"settings")
-	settings._select_tab(true)
+	root.content_scale_size = Vector2i(960,540)
+	root.size = root.content_scale_size
+	await settle()
+	fits(settings.content.get_parent(),"settings small")
+	settings._select_tab(settings.Tab.ACCESSIBILITY)
+	await settle()
+	fits(settings.content.get_parent(),"accessibility small")
+	var manager = root.get_node("SettingsManager")
+	for key in ["ReducedImpacts","ClearWarnings"]:
+		var choice = settings.content.find_child(key, true, false)
+		check(choice != null and choice.selected == 0, key + " default")
+		choice.item_selected.emit(1)
+		check(manager.values[key] == 1,key + " selectable")
+	settings._reset()
+	check(manager.values.ReducedImpacts == 0 and manager.values.ClearWarnings == 0,"accessibility defaults restored")
+	settings._select_tab(settings.Tab.CONTROLS)
 	await settle()
 	fits(settings.content.get_parent(),"controls")
 	settings._listen("Space")
@@ -76,6 +91,8 @@ func run() -> void:
 	await settle()
 	check(settings.waiting.is_empty() and settings.binding_buttons.Space.has_focus(),"cancel remap")
 	settings.hide()
+	root.content_scale_size = Vector2i(1152,648)
+	root.size = root.content_scale_size
 	m.start_mode("Standard",[],12345)
 	await scene_changed
 	await process_frame

@@ -76,10 +76,12 @@ func build_config(b, profile: Dictionary) -> String:
 func preferences_config(p) -> String:
 	if not p is Dictionary or p.size() != 3 or not p.get("options") is Dictionary or not p.get("bindings") is Dictionary or not p.get("pad") is Dictionary:
 		return ""
-	if p.options.size() != settings.DEFAULTS.size(): return ""
+	# Version 1 backups made before the accessibility tab lack these keys.
+	for key in p.options:
+		if not settings.DEFAULTS.has(key): return ""
 	var cfg := ConfigFile.new()
 	for key in settings.DEFAULTS:
-		var n = p.options.get(key)
+		var n = p.options.get(key, 0 if key in ["ClearWarnings", "ReducedImpacts"] else null)
 		if not Codec.whole(n) or settings.bounded(key,int(n)) != n: return ""
 		cfg.set_value("options",key,int(n))
 	var used := {}

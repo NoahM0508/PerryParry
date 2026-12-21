@@ -170,6 +170,8 @@ func run() -> void:
 	await scene_ready()
 	check(not current_scene.get_node("VBoxContainer/Continue").disabled and m.records.profile.history.is_empty(),"Save and quit does not retire")
 	settings.values.GUI = 105
+	settings.values.ClearWarnings = 1
+	settings.values.ReducedImpacts = 1
 	settings.bindings.Space = ["key",KEY_J]
 	settings.pad_bindings.Space = JOY_BUTTON_RIGHT_STICK
 	m.disabled_cards.armor = true
@@ -177,6 +179,12 @@ func run() -> void:
 	check(not text.is_empty(),"Full backup " + backup.error)
 	var before: String = Store.read_file(saves.checkpoint_path)
 	var invalid: Dictionary = JSON.parse_string(text)
+	var legacy: Dictionary = invalid.settings.duplicate(true)
+	legacy.options.erase("ClearWarnings")
+	legacy.options.erase("ReducedImpacts")
+	check(not backup.preferences_config(legacy).is_empty(),"Pre-accessibility settings accepted")
+	legacy.options.erase("Zoom")
+	check(backup.preferences_config(legacy).is_empty(),"Required settings still validated")
 	invalid.active_run.player.upgrades.player_levels.ricochet = 300
 	var bad_rank := JSON.stringify(invalid)
 	invalid.active_run.player.upgrades.player_levels.ricochet = 3
@@ -197,6 +205,7 @@ func run() -> void:
 	settings.reset_defaults()
 	m.disabled_cards.clear()
 	check(backup.restore(text) and saves.exists(),"Full profile restore")
+	check(settings.values.ClearWarnings == 1 and settings.values.ReducedImpacts == 1,"Accessibility preferences restored")
 	check(settings.values.GUI == 105 and settings.bindings.Space[1] == KEY_J and settings.pad_bindings.Space == JOY_BUTTON_RIGHT_STICK,"Keyboard, controller and HUD scale restored")
 	check(m.disabled_cards.has("armor"),"Build preferences restored")
 	check(FileAccess.file_exists(dir.path_join("settings.cfg.previous")),"Rollback retained")

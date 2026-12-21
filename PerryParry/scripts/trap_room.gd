@@ -132,5 +132,8 @@ func _draw() -> void:
 			draw_line(center - Vector2(8,8), center + Vector2(8,8), Color.WHITE, 3)
 			draw_line(center - Vector2(-8,8), center + Vector2(-8,8), Color.WHITE, 3)
 		if warning:
+			if SettingsManager.values.ClearWarnings:
+				draw_rect(bounds, Color.YELLOW, false, 2)
+				draw_rect(Rect2(center - Vector2(5,11), Vector2(10,21)), Color.BLACK)
 			draw_rect(Rect2(center + Vector2(-2,-9), Vector2(4,10)), Color.WHITE)
 			draw_rect(Rect2(center + Vector2(-2,4), Vector2(4,4)), Color.WHITE)

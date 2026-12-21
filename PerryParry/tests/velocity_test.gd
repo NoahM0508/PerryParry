@@ -32,6 +32,19 @@ func _run() -> void:
 			# Seven-pixel enemy radius and two-pixel projectile half-height.
 			await fire(speed, distance, Vector2.ZERO, 8, true)
 			await fire(speed, distance, Vector2.ZERO, 11, false)
+	var first := enemy_at(Vector2(38,306))
+	var second := enemy_at(Vector2(90,298))
+	await physics_frame
+	await physics_frame
+	var piercer := bullet_at(Vector2(0,300), player)
+	piercer.damage = 10
+	piercer.speed = 22000
+	piercer.piercing_remaining = 1
+	piercer._physics_process(1.0 / 60)
+	check(first.current_health == 90 and second.current_health == 90, "Edge hit before direct pierce, once each")
+	first.queue_free()
+	second.queue_free()
+	await clear_projectiles()
 	var wall := wall_at(Vector2(60,300), Vector2(8,80))
 	await fire(22000, 100, Vector2.ZERO, 8, false)
 	wall.queue_free()

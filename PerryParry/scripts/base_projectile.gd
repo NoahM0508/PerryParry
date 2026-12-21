@@ -42,12 +42,14 @@ var _split_done: bool = false
 var _hit_ids: Dictionary = {}
 var _hit_bodies: Array[RID] = []
 var _sweep := PhysicsRayQueryParameters2D.new()
+var _edge_sweep: PhysicsShapeQueryParameters2D
 var _overlap: PhysicsShapeQueryParameters2D
 var _shape_node: CollisionShape2D
 static var _templates := {}
 
 func _ready() -> void:
 	start_pos = global_position
+	_shape_node = get_node_or_null("CollisionShape2D")
 	_sweep.hit_from_inside = true
 	_friendly = is_parried or (is_instance_valid(shooter) and shooter.is_in_group("Player"))
 	# Friendly shots still monitor targets, but no other area needs to
@@ -58,7 +60,6 @@ func _ready() -> void:
 		# Query the same shape on demand for dense secondary volleys. Registering
 		# hundreds of overlapping Area2Ds creates a quadratic number of pairs.
 		if is_duplicate:
-			_shape_node = get_node_or_null("CollisionShape2D")
 			if _shape_node and _shape_node.shape and not _shape_node.disabled:
 				_overlap = PhysicsShapeQueryParameters2D.new()
 				_overlap.shape = _shape_node.shape
@@ -128,6 +129,11 @@ func _physics_process(delta: float) -> void:
 			query.exclude = excludes
 			hit = space.intersect_ray(query)
 		var end: Vector2 = hit.position if not hit.is_empty() else destination
+		if _friendly and _shape_node and _shape_node.shape and (_overlap or not _shape_node.disabled):
+			var edge := _edge_target(space, end - from, excludes, hit.get("collider"))
+			if edge:
+				end = edge.position
+				hit = edge
 		if not _friendly:
 			var player := get_tree().get_first_node_in_group("Player")
 			if is_instance_valid(player) and player.has_method("try_parry_projectile_sweep"):
@@ -168,6 +174,30 @@ func _physics_process(delta: float) -> void:
 	# Match the sweep's stopping tolerance, including subpixel roundoff.
 	if max_range - distance_travelled <= 0.001:
 		finish()
+
+# Area2D samples only the endpoints. Sweep the actual footprint up to the
+# first ray contact, preserving the center ray for walls and bounce normals.
+func _edge_target(space: PhysicsDirectSpaceState2D, motion: Vector2, excludes: Array[RID], direct: Node) -> Dictionary:
+	if not _edge_sweep:
+		_edge_sweep = PhysicsShapeQueryParameters2D.new()
+		_edge_sweep.shape = _shape_node.shape
+	_edge_sweep.transform = _shape_node.global_transform
+	_edge_sweep.motion = motion
+	_edge_sweep.collision_mask = collision_mask
+	_edge_sweep.exclude = excludes
+	var nearest := motion.length()
+	var axis := motion.normalized()
+	var result := {}
+	for contact in space.intersect_shape(_edge_sweep):
+		var body: Node2D = contact.collider
+		if body == direct or _ignores(body) or not body.is_in_group("Enemies") or not body.has_method("take_damage"):
+			continue
+		var along := (body.global_position - global_position).dot(axis)
+		if along >= 0 and along < nearest:
+			nearest = along
+			result = contact
+			result.position = global_position + axis * along
+	return result
 
 func _ignores(target: Node) -> bool:
 	return target == shooter or (_friendly and target.is_in_group("Player")) or (not _friendly and target.is_in_group("Enemies"))

@@ -4,7 +4,7 @@
 set -euo pipefail
 out=$(mktemp -d)
 echo "Campaign data directory $out"
-for seed in 4086074219 42 12345 73 808 1907 3121 9001 25122026 777777 13579 24680; do
+for seed in 4086074219 42 12345 73 808 1907 3121 9001 25122026 777777 13579 24680 1001 2026; do
     for card in baseline quickdraw fire_rate velocity_rounds heavy_caliber; do
         log="$out/${seed}_$card.log"
         echo "Running seed $seed with $card"

@@ -32,6 +32,9 @@ func _run() -> void:
 			# Seven-pixel enemy radius and two-pixel projectile half-height.
 			await fire(speed, distance, Vector2.ZERO, 8, true)
 			await fire(speed, distance, Vector2.ZERO, 11, false)
+	for i in 16:
+		for gap in [-12,-8,8,12]:
+			await fire(22000,100,Vector2.ZERO,gap,absi(gap) == 8,i * PI / 8)
 	var first := enemy_at(Vector2(38,306))
 	var second := enemy_at(Vector2(90,298))
 	await physics_frame
@@ -53,9 +56,9 @@ func _run() -> void:
 	print("Velocity: %d failures, %d checks" % [failures, checks])
 	quit(1 if failures else 0)
 
-func fire(speed: float, distance: int, motion: Vector2, offset: int, expected: bool) -> void:
-	var origin := Vector2(0,300)
-	var center := origin + Vector2(distance,offset)
+func fire(speed: float, distance: int, motion: Vector2, offset: int, expected: bool, angle := 0.0) -> void:
+	var origin := Vector2(0,300) if angle == 0 else Vector2(1000,1000)
+	var center := origin + Vector2(distance,offset).rotated(angle)
 	if motion.y != 0:
 		center.y -= motion.y * distance / speed
 	var enemy := enemy_at(center)
@@ -66,13 +69,14 @@ func fire(speed: float, distance: int, motion: Vector2, offset: int, expected: b
 	shot.damage = 10
 	shot.speed = speed
 	shot.max_range = 1000
-	shot.direction = Vector2.RIGHT
+	shot.direction = Vector2.RIGHT.rotated(angle)
+	shot.rotation = angle
 	for tick in ceili(1000.0 * 60 / speed) + 2:
 		if not is_instance_valid(shot) or shot._finished: break
 		shot._physics_process(1.0 / 60)
 		enemy.position += motion / 60
 		await physics_frame
 	check(enemy.current_health == (90 if expected else 100),
-		"speed %.1f range %d motion %s offset %d expected hit %s" % [speed,distance,motion,offset,expected])
+		"speed %.1f range %d motion %s offset %d angle %.3f expected hit %s" % [speed,distance,motion,offset,angle,expected])
 	enemy.queue_free()
 	await clear_projectiles()

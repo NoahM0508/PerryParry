@@ -11,6 +11,7 @@ var stages := []
 var pressure_frames := 0
 var moving_frames := 0
 var last_progress := 0
+var respect_cover := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -62,6 +63,11 @@ func choose(player) -> void:
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.size() < 2 or not args[0].is_valid_int() or args[1] not in ["baseline","quickdraw","fire_rate","velocity_rounds","heavy_caliber"]:
+		printerr("Expected <seed> <starting card> [respect-cover]")
+		quit(1)
+		return
+	respect_cover = "respect-cover" in args
 	var layout := int(args[0])
 	var grant := args[1]
 	seed(layout)
@@ -119,7 +125,7 @@ func run() -> void:
 		if tick % 600 == 0 or tick == 239999:
 			result = snapshot(player)
 			print("SAMPLE ",JSON.stringify(result))
-	result.merge({"seed":str(layout),"grant":grant,"outcome":outcome,"stages":stages,
+	result.merge({"respect_cover":respect_cover,"seed":str(layout),"grant":grant,"outcome":outcome,"stages":stages,
 		"splits":manager.records.last.splits if manager.records.current.is_empty() else manager.records.current.splits})
 	print("AUDIT ", JSON.stringify(result))
 	quit()
@@ -155,7 +161,10 @@ func play(player) -> void:
 			until_tick = tick + 25
 		previous = player.position
 	var direction: Vector2 = player.position.direction_to(nearest.global_position) if nearest else move
-	if nearest and distance < 215 and (not gate or not gate.is_unlocked):
+	# The matched study retains the previous policy. The optional diagnostic
+	# avoids strafing a foe behind cover instead of following a valid route.
+	if nearest and distance < 215 and (not gate or not gate.is_unlocked) and (
+			not respect_cover or player.parry_path_is_clear(player.global_position,nearest.global_position)):
 		move = direction.orthogonal() * (1 if tick%180 < 90 else -1) - direction * clampf((145-distance)/45,-0.7,1.5)
 	if tick < until_tick: move = detour
 	var danger := 95.0

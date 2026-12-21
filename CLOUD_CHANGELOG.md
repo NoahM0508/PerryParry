@@ -108,3 +108,11 @@ Attack Speed produced the shortest median Arena 1 time and Quickdraw the highest
 The targeted checks covered interface layout and input, lighting, controller mappings, settings, backup compatibility, trap rooms, HUD overlap and overtime. An isolated clean import retains the known warning about the ignored nested UI sample. No Web export or deployment was run.
 
 To reverse only this pass on a clean review branch, use `git revert --no-commit 5e1942e..e2cc135`, review the staged files and commit. The range excludes this log. The first rollback section above applies to the earlier stability branch.
+
+## Velocity and campaign audit
+
+Branch `codex/cloud-velocity-and-campaign-audit` starts at `bb8102c` on `codex/cloud-accessibility`.
+
+**AUTOMATED_REGRESSION — Velocity Rounds.** The matched rank-three Luger moves at 1,233.6 px/s, or 20.56 px per 60 Hz tick. Its center ray catches direct crossings. Area2D endpoint checks could miss an enemy along the edge of its roughly four-pixel-high footprint. The original code missed three of five stationary grazing shots at rank three and five of five at 22,000 px/s. All centered shots registered. The fix sweeps the existing shape for friendly hits up to the first ray contact and preserves wall normals, hit exclusions and combat values. The bot aims at current enemy positions without leading and redirects toward incoming shots to parry. A missed aim is distinct from a missed collision.
+
+**DOCUMENTED_INTENTIONAL — Attack Speed.** The old 115.9 and 119.5 seconds measured median Arena 1 entry to dungeon return, including upgrades and exit travel. All 15 observations reached the 18,000-frame limit alive. There was no early-death pattern. Quickdraw had the highest median kills (145), followed by Attack Speed (141). In run_director.gd the pending spawn timer shortens to 0.14 s with no live enemies or half the normal delay with one (minimum 0.3 s). Near capacity, delay rises to 1.5 times normal. Kills and cleared waves advance difficulty within separate caps. The next wave follows reward collection. The bot approaches the nearest foe and strafes inside 215 px with a 145 px preferred distance. Faster kills can change targets and accelerate replenishment. No rule increases risk specifically for Attack Speed. Neither the previous times nor the code establishes an increase in mortality.

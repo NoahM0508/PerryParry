@@ -58,3 +58,53 @@ git commit -m "Revert cloud fixes and retain the work log"
 ```
 
 The original tree is also available for direct comparison with `git worktree add --detach ../PerryParry-baseline 95073d2`.
+
+## Second cloud pass — accessibility and performance
+
+Branch `codex/cloud-accessibility` starts at `5e1942e` and includes the earlier cloud fixes. Gameplay tuning, damage, warning timing and asset files are unchanged.
+
+| Commit | Classification | Result |
+| --- | --- | --- |
+| `6dd8b7b` | AUTOMATED_REGRESSION | Settings previously needed 632 pixels of height. At 960×540 the three tabs now need 470, 468 and 508 pixels. Accessibility groups zoom, HUD scale, shake, lighting, impact effects and attack warnings. Old backups default the two new options to off. |
+| `24ae5b9` | AUTOMATED_REGRESSION | The bottom of the pause loadout shows average FPS, 95th percentile and worst frame interval over up to 300 recent gameplay frames. Sampling skips paused and unfocused time. The stability test supports an optional profile report. |
+| `e2cc135` | AUTOMATED_REGRESSION | Resetting settings and bindings requires confirmation with Cancel focused first. The pad Pause binding cancels remapping. Display rollback shows the remaining time. |
+
+**High contrast** adds a black backing to enemy warnings, side bars at the urgent threshold and an outline around trap warnings. **Reduced impacts** suppresses hit sparks and impact light flashes while preserving area effects. Steady light and zero shake are separate choices. These settings do not remove every animation or flash.
+
+### Performance measurements
+
+Godot 4.8 stable ran on an AMD EPYC 9V74 cloud VM with five visible logical CPUs and a four-CPU quota. Three headless five-minute overtime simulations ran at a fixed 60 simulation ticks per second. Each sampled 18,034 wall-clock intervals between process callbacks. The accelerated simulation excludes rendering, and the numbers below cannot predict displayed FPS.
+
+| Run | Median ms | p95 ms | p99 ms | Worst ms | Peak Godot static memory, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.770 | 1.185 | 1.892 | 23.941 | 219135270 |
+| 2 | 0.735 | 1.101 | 1.786 | 12.744 | 218784118 |
+| 3 | 0.724 | 1.096 | 1.726 | 16.795 | 218784118 |
+
+All three runs reached 18 enemies, reconciled all 4,780 issued XP and passed cleanup. The longest interval has no attributed cause. There was no GPU device. Hardware rendering, audio peaks, physical controls, Windows, Web and visual review remain open. On a graphics device, play a busy encounter, pause and scroll to Performance. Record the resolution, hardware, FPS limit, VSync and recent timings. Repeat with reduced impacts and steady lighting.
+
+Reproduce the CPU test in an imported, isolated copy with Godot 4.8 on PATH.
+
+```bash
+XDG_DATA_HOME="$(mktemp -d)" tools/godot-checked.sh --fixed-fps 60 --script res://PerryParry/tests/stability_test.gd -- long profile
+```
+
+### Balance study
+
+**BALANCE_HYPOTHESIS** — The baseline branch at `5e1942e` ran Perry with a Luger, God Mode off, on seeds 4086074219, 42 and 12345. Each seed had one baseline run and four runs with a single card granted at rank three using rarity indices 0, 2 and 5. The bot then made ordinary upgrade choices. Every run reached Arena 2 in Catacombs within 18,000 physics frames. Arena 1 time counts from entry through return to the dungeon, including menus and travel. Values are medians across three seeds.
+
+| Starting grant | Arena 1 seconds | Kills after 5 simulated minutes | Level |
+| --- | ---: | ---: | ---: |
+| None | 119.5 | 114 | 13 |
+| Quickdraw | 127.2 | 145 | 14 |
+| Attack Speed | 115.9 | 141 | 13 |
+| Velocity Rounds | 132.3 | 111 | 12 |
+| Heavy Caliber | 128.2 | 120 | 14 |
+
+Attack Speed produced the shortest median Arena 1 time and Quickdraw the highest median kill count. The baseline beat all four grants on one seed. Later card draws, pathing and encounters varied. Keep tuning unchanged pending more seeds and deeper runs. The experiment did not establish a full campaign clear or late-game class balance.
+
+### Verification and rollback
+
+The targeted checks covered interface layout and input, lighting, controller mappings, settings, backup compatibility, trap rooms, HUD overlap and overtime. An isolated clean import retains the known warning about the ignored nested UI sample. No Web export or deployment was run.
+
+To reverse only this pass on a clean review branch, use `git revert --no-commit 5e1942e..e2cc135`, review the staged files and commit. The range excludes this log. The first rollback section above applies to the earlier stability branch.

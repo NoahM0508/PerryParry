@@ -116,3 +116,55 @@ Branch `codex/cloud-velocity-and-campaign-audit` starts at `bb8102c` on `codex/c
 **AUTOMATED_REGRESSION — Velocity Rounds.** The matched rank-three Luger moves at 1,233.6 px/s, or 20.56 px per 60 Hz tick. Its center ray catches direct crossings. Area2D endpoint checks could miss an enemy along the edge of its roughly four-pixel-high footprint. The original code missed three of five stationary grazing shots at rank three and five of five at 22,000 px/s. All centered shots registered. The fix sweeps the existing shape for friendly hits up to the first ray contact and preserves wall normals, hit exclusions and combat values. The bot aims at current enemy positions without leading and redirects toward incoming shots to parry. A missed aim is distinct from a missed collision.
 
 **DOCUMENTED_INTENTIONAL — Attack Speed.** The old 115.9 and 119.5 seconds measured median Arena 1 entry to dungeon return, including upgrades and exit travel. All 15 observations reached the 18,000-frame limit alive. There was no early-death pattern. Quickdraw had the highest median kills (145), followed by Attack Speed (141). In run_director.gd the pending spawn timer shortens to 0.14 s with no live enemies or half the normal delay with one (minimum 0.3 s). Near capacity, delay rises to 1.5 times normal. Kills and cleared waves advance difficulty within separate caps. The next wave follows reward collection. The bot approaches the nearest foe and strafes inside 215 px with a 145 px preferred distance. Faster kills can change targets and accelerate replenishment. No rule increases risk specifically for Attack Speed. Neither the previous times nor the code establishes an increase in mortality.
+
+### Collision and bot verification
+
+**AUTOMATED_REGRESSION — 275 checks passed.** The new fixture covers five speeds from 800 through 22,000 px/s, five distances, stationary and moving enemies, 16 angles, piercing, wall occlusion and misses. All 132 expected single-target hits and all 58 negative controls behaved as expected. The two-target pierce registered once per enemy. These are bounded tests of the current Godot 4.8 physics setup.
+
+**OBSERVED_GAMEPLAY — Aim and navigation.** A second probe in the fixture fired the rank-three Luger through the weapon code at five distances and eight angles. Direct aim hit 40/40. Stick aim hit 21/40. All 21 paths that crossed the hitbox registered. The bot points the stick toward the enemy, while Perry aims the offset barrel through a reticle 128 px away. The other 19 shots passed outside the target at longer distances. This affects interpretation of bot hit rates. Controller behavior is unchanged.
+
+On seed 24680 all five grants stalled in Catacombs. The baseline replay sampled a valid ten-point route to the seal while the bot repeatedly strafed a foe behind cover. An isolated replay using `respect-cover` reached both trials and the Ooze boss. It is excluded from the study. Other stalls have no confirmed cause.
+
+### Matched campaign study
+
+**BALANCE_HYPOTHESIS.** Fourteen seed blocks, five starting grants and 70 Standard campaigns used Perry, the Luger and God Mode off. We retained all observations, including the original ten seed blocks and four additional blocks after stalls. The grant followed the previous study's three rarity indices (0, 2, 5). Subsequent card draws and combat diverged. The bot targeted current positions, sometimes turning toward incoming projectiles, and did not shop. The data describes this bot policy.
+
+- [Campaign workbook](qa/campaign-audit/PerryParry-campaign-audit.xlsx) includes the prior study, per-run data, gate snapshots, paired comparisons and boss encounters. [CSV](qa/campaign-audit/PerryParry-balance.csv) contains one row per run.
+- The game clock excludes pauses. Death and victory times are separate. Arena 1 time counts physics frames from entry to return divided by 60. XP combines completed level thresholds with the current remainder, excluding parry XP. Damage taken is cumulative HP lost after mitigation.
+- The campaign ends at death or the final boss clear. A 240,000-tick ceiling and a 7,200-tick no-progress guard prevent indefinite runs. A stall means no new scene, kills or recorded damage dealt for over two minutes. These observations are censored. Blank entries mean the event was unobserved.
+
+Across 17.66 unpaused game hours, 24 runs cleared Inferno, 36 ended in death and 10 stalled. Every death was in the first Ooze arena. The table uses medians for five-minute kills and times. Only runs observed at each endpoint contribute to that column. See the workbook for sample sizes and XP, HP and kill totals.
+
+| Starting grant | Clears | Deaths | Stalls | Kills at 5 min | Death time (s) | Clear time (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| None | 5 | 6 | 3 | 121 | 494.3 | 1925.7 |
+| Quickdraw | 5 | 7 | 2 | 137 | 476.8 | 1524.1 |
+| Attack Speed | 3 | 9 | 2 | 151 | 402.3 | 1631.0 |
+| Velocity Rounds | 6 | 6 | 2 | 135 | 445.1 | 1587.3 |
+| Heavy Caliber | 5 | 8 | 1 | 135 | 454.4 | 1822.9 |
+
+- **Attack Speed** reached Ooze sooner in 12 of 13 matched arrivals, with a median paired lead of 57.4 seconds. It had more five-minute kills on 12 of 13 pairs, lower shot hit rates on all 13, and a smaller share of active frames within 100 px of a foe on 12. The evidence favors earlier boss exposure over more close-range movement. Of four seeds where both builds died, Attack Speed died sooner in all four and spent a median 35.5 fewer seconds fighting Ooze. No causal explanation for the mortality difference was established. The bot parries approaching projectiles but has no dedicated response to a charge.
+- **Velocity Rounds** beat baseline five-minute kills in 11 of 13 paired observations and recorded higher shot hit rates in 10. The prior deficit did not recur. Different draws, more layouts and a corrected collision path prevent attributing that change to the fix alone.
+- **Outliers.** Attack Speed produced both the earliest death (371.8 s, seed 1001) and fastest clear (1266.0 s, seed 2026). Velocity Rounds had the longest clear (2389.3 s, seed 73) and highest XP (24,336, seed 3121). Heavy Caliber cleared after 819 cumulative HP damage on seed 4086074219. Death-only times exclude clears and stalls. Full-run totals strongly depend on progression. No balance values changed.
+
+### Reproduction and rollback
+
+Clean Godot 4.8 import passed with the known ignored nested sample-project warning. All 30 existing test scripts passed using temporary profiles, plus the new velocity test, extra doorway cases, forward dungeon traversal and the extended overtime fixture. Combat upgrades passed 608 checks, upgrade flow 70, save/continue 127 and interface 61. No engine or script errors or leak reports appeared in the final runs. No Web export, deployment, artwork, audio or combat balance changes were made.
+
+Run from an imported copy with Godot 4.8 stable on PATH. The batch command stores logs and JSONL outside the repository. Standard layout seeds do not guarantee identical combat outcomes.
+
+```bash
+XDG_DATA_HOME="$(mktemp -d)" tools/godot-checked.sh --fixed-fps 60 --script res://PerryParry/tests/velocity_test.gd
+tools/campaign-audit.sh
+XDG_DATA_HOME="$(mktemp -d)" tools/godot-checked.sh --fixed-fps 60 --script res://PerryParry/tests/campaign_audit.gd -- 24680 baseline respect-cover
+```
+
+For a runtime-only rollback on a clean review branch, restore `PerryParry/scripts/base_projectile.gd` from `bb8102c` and commit that file. The new regression should then expose the missed grazes. For a full rollback from the published audit tip, use the commands below in a clean clone. Review before committing. If conflicts occur, `git revert --abort` cancels the operation.
+
+```bash
+git switch -c review/revert-velocity-audit codex/cloud-velocity-and-campaign-audit
+git revert --no-commit bb8102c..HEAD
+git diff --cached --stat
+git diff --exit-code bb8102c --
+git commit -m "Revert velocity and campaign audit"
+```

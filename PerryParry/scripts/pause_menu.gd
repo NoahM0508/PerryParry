@@ -14,6 +14,36 @@ var save_hint: Label
 var verifying_save := false
 var _feedback_callback: JavaScriptObject
 
+# Fixed storage during gameplay. Sort a copy only when opening the pause menu.
+const FRAME_WINDOW := 300
+var frame_times := PackedInt64Array()
+var frame_index := 0
+var last_frame_us := 0
+
+func _process(_delta: float) -> void:
+	if get_tree().paused or not get_window().has_focus():
+		last_frame_us = 0
+		return
+	var now := Time.get_ticks_usec()
+	if last_frame_us:
+		if frame_times.size() < FRAME_WINDOW:
+			frame_times.append(now - last_frame_us)
+		else:
+			frame_times[frame_index] = now - last_frame_us
+		frame_index = (frame_index + 1) % FRAME_WINDOW
+	last_frame_us = now
+
+func frame_summary() -> String:
+	if frame_times.size() < 30: return ""
+	var samples := frame_times.duplicate()
+	samples.sort()
+	var total := 0
+	for sample in samples: total += sample
+	return "%.0f FPS avg   /   %.1f ms p95   /   %.1f ms worst" % [
+		1000000.0 * samples.size() / max(1,total),
+		samples[ceili(0.95 * samples.size()) - 1] / 1000.0, samples[-1] / 1000.0]
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
@@ -159,6 +189,12 @@ func _refresh_run() -> void:
 		var slots: int = UpgradeManager.get_pool(UpgradeData.UpgradeType.CORE).size() if pool == "Core" else upgrades.max_upgrade_slots
 		for i in range(levels.size(), slots):
 			_item(col, null, "-  Empty", Color("847f98"))
+
+	var summary := frame_summary()
+	if not summary.is_empty():
+		_label(loadout, "PERFORMANCE   /   Last %d frames" % frame_times.size(), Style.CYAN, 17)
+		_label(loadout, summary, Color.WHITE, 16)
+		_label(loadout, "95% of frames took the p95 time or less.", Color("b5aec8"), 15)
 
 const EFFECTS := {
 	"Prism Ricochet":"Extra bounce and up to 12 degrees of steering.",

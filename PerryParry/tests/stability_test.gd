@@ -3,6 +3,27 @@ extends SceneTree
 const Catalog := preload("res://PerryParry/scripts/enemy_loadouts.gd")
 const SHOT := preload("res://PerryParry/scenes/energy_projectile.tscn")
 var failures := 0
+var frame_us := PackedInt64Array()
+var previous_us := 0
+var peak_bytes := 0
+
+func sample_frame() -> void:
+	var now := Time.get_ticks_usec()
+	if previous_us: frame_us.append(now - previous_us)
+	previous_us = now
+	peak_bytes = maxi(peak_bytes, OS.get_static_memory_usage())
+
+func report_performance() -> void:
+	process_frame.disconnect(sample_frame)
+	var count := frame_us.size()
+	check(count > 0, "Overtime frame samples")
+	if count == 0: return
+	frame_us.sort()
+	print("Overtime process intervals / ", DisplayServer.get_name(), " / ", count,
+		" samples / p50 ", frame_us[ceili(count * 0.50)-1], " us / p95 ", frame_us[ceili(count * 0.95)-1],
+		" us / p99 ", frame_us[ceili(count * 0.99)-1], " us / max ", frame_us[-1],
+		" us / peak static bytes ", peak_bytes)
+
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -117,6 +138,8 @@ func overtime(manager) -> void:
 	node_added.connect(track_drop)
 	var minutes := 5 if "long" in OS.get_cmdline_user_args() else 1
 	var initial_nodes := get_node_count()
+	var profile := "profile" in OS.get_cmdline_user_args()
+	if profile: process_frame.connect(sample_frame)
 	for i in range(3600 * minutes):
 		await physics_frame
 		# Make the long fixture cover the non-dropping guardian on every seed.
@@ -136,6 +159,7 @@ func overtime(manager) -> void:
 				enemy.die()
 				retired += 1
 	await create_timer(0.6).timeout
+	if profile: report_performance()
 	node_added.disconnect(track_drop)
 	var distant := 0
 	var loose := 0

@@ -1,5 +1,5 @@
 extends SceneTree
-## Run with --fixed-fps 60 --script ... -- <seed> <starting card>.
+## Run with --fixed-fps 60 --script ... -- <seed> <starting card> [legacy-strafe] [ooze <hero>].
 ## Standard campaign inputs only after granting the controlled starting ranks.
 var manager
 var waypoint := Vector2.ZERO
@@ -77,10 +77,10 @@ func choose(player) -> void:
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() < 2 or not args[0].is_valid_int() or args[1] not in ["baseline","quickdraw","fire_rate","velocity_rounds","heavy_caliber"]:
-		printerr("Expected <seed> <starting card> [respect-cover]")
+		printerr("Expected <seed> <starting card> [legacy-strafe] [ooze <hero>]")
 		quit(1)
 		return
-	respect_cover = "respect-cover" in args
+	respect_cover = "legacy-strafe" not in args
 	var layout := int(args[0])
 	var grant := args[1]
 	seed(layout)
@@ -191,8 +191,8 @@ func play(player) -> void:
 			until_tick = tick + 25
 		previous = player.position
 	var direction: Vector2 = player.position.direction_to(nearest.global_position) if nearest else move
-	# The matched study retains the previous policy. The optional diagnostic
-	# avoids strafing a foe behind cover instead of following a valid route.
+	# Follow the navigation route until the nearest foe is visible. The old
+	# strafe policy remains available for comparisons with the original study.
 	if nearest and distance < 215 and (not gate or not gate.is_unlocked) and (
 			not respect_cover or player.parry_path_is_clear(player.global_position,nearest.global_position)):
 		move = direction.orthogonal() * (1 if tick%180 < 90 else -1) - direction * clampf((145-distance)/45,-0.7,1.5)

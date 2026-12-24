@@ -212,3 +212,11 @@ git revert --no-commit eeb89e0..HEAD
 git diff --cached --exit-code eeb89e0 --
 git commit -m "Revert cloud combat and touch audit"
 ```
+
+## Mobile dash and portrait guidance
+
+- **MOB-001 · OBSERVED_GAMEPLAY · major** — A quick joystick flick and Dash tap followed by both releases before the next physics tick could send Perry in the previous direction. Commit `c321970` stores the direction at press time. Idle dashes use the last movement direction. Pause and focus loss discard pending input. Parry priority and cooldowns remain unchanged.
+- **DOCUMENTED_INTENTIONAL** — Commit `2fadeea` shows “Rotate for larger controls” for four seconds in portrait touch play. It clears on landscape rotation and leaves play accessible in either orientation.
+- **AUTOMATED_REGRESSION** — The new quick-flick regression failed before the fix. Afterward, all six rapid releases and six held controls in the seed 42 replay moved as intended. The Godot 4.8 headless touch suite passed 46 checks, including both directions and orientation changes. Controller, interface (61) and combat upgrades (608) passed. The test now duplicates the keyboard release event to avoid a Godot warning. Five pause/resume cycles returned neutral input. Tests used isolated profiles. Physical phone and browser behavior remain unverified. No export or deployment ran.
+
+Run `XDG_DATA_HOME="$(mktemp -d)" tools/godot-checked.sh --fixed-fps 60 --script res://PerryParry/tests/touch_test.gd` after import. For a full rollback of this follow-up from its tip, create a clean review branch, run `git revert --no-commit 5120a7c..HEAD`, verify with `git diff --cached --exit-code 5120a7c --`, then commit. To remove only the portrait hint and its checks, revert `2fadeea`.

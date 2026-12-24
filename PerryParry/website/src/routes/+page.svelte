@@ -1,4 +1,5 @@
 <script>
+  import { base } from '$app/paths';
   import { onMount, tick } from 'svelte';
   import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, ArrowUpRight } from 'lucide-svelte';
   import Word from '$lib/Word.svelte';
@@ -9,6 +10,32 @@
   import theme from '../../../assets/audio/music/Backgroundmusic.mp3';
   import perry from '../../../assets/Perry/1 Pink_Monster/Pink_Monster_Idle_4.png';
   import './site.css';
+
+  let offline = '';
+  async function prepareOffline() {
+    offline = 'Preparing offline play…';
+    try {
+      const registration = await navigator.serviceWorker.register(base + '/sw.js', {
+        updateViaCache: 'none'
+      });
+      function refresh() {
+        const worker = registration.installing;
+        if (worker) {
+          worker.onstatechange = refresh;
+          if (worker.state !== 'redundant') {
+            offline = registration.active ? 'Downloading update…' : 'Preparing offline play…';
+            return;
+          }
+        }
+        if (registration.waiting) offline = 'Update ready · Close all game windows to apply';
+        else offline = registration.active ? 'Ready offline' : 'Offline download failed · Reload to retry';
+      }
+      registration.onupdatefound = refresh;
+      refresh();
+    } catch {
+      offline = 'Offline setup unavailable';
+    }
+  }
 
   let page = '';
   let playing = false;
@@ -25,6 +52,7 @@
   let reporting = false;
 
   onMount(() => {
+    if (base === '/PerryParry' && 'serviceWorker' in navigator) prepareOffline();
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     paused = reduced.matches;
     canExpand = document.fullscreenEnabled;
@@ -74,6 +102,12 @@
 </script>
 
 <svelte:head>
+  {#if base}
+    <link rel="manifest" href={base + '/manifest.webmanifest'}/>
+    <link rel="apple-touch-icon" href={base + '/perry-180.png'}/>
+    <meta name="apple-mobile-web-app-capable" content="yes"/>
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  {/if}
   <title>Perry Parry</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23080808'/%3E%3Ctext x='4' y='32' font-size='39' font-family='monospace' fill='%23f22'%3E*%3C/text%3E%3C/svg%3E"/>
   <meta name="description" content="A dungeon roguelite. Parry your way through the Catacombs, Hollow Keep, and Inferno."/>
@@ -107,6 +141,7 @@
       <button class="start" bind:this={start} on:click={launch} disabled={launching}>
         <Play fill="currentColor" size={17}/> PLAY GAME
       </button>
+      {#if offline}<small role="status">{offline}</small>{/if}
     </main>
     <footer>
       <button class="notes" on:click={() => page = 'Changelog'}>v0.5 <span>/</span> Changelog <ArrowUpRight size={14}/></button>

@@ -76,3 +76,9 @@ h1 { position:absolute; inset:0 2%; display:grid; grid-template-columns:34% 34%;
   h1 { position:absolute; inset:0 2%; width:auto; margin:0; grid-template-columns:34% 34% }
   .start { width:176px; height:40px; font-size:15px }
 }
+
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+main small { color:#bbb; text-align:center; font-size:12px }

@@ -131,6 +131,10 @@
   .fullscreen { grid-template-rows: 0 1fr }
   .fullscreen header { visibility:hidden }
   .fullscreen .screen { width:100%; height:100% }
+  @media (orientation:landscape) and (pointer:coarse) {
+    section { grid-template-rows:44px minmax(0,1fr) }
+    .screen { width:100%; height:100% }
+  }
   iframe,.status { position:absolute; inset:0; width:100%; height:100%; border:none }
   .status { background:#080808; display:grid; place-content:center; justify-items:center; text-align:center; gap:20px }
   progress { accent-color:white; width:min(280px,80vw); height:6px }

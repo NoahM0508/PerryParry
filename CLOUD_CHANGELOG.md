@@ -236,3 +236,24 @@ Commit `944b914` reuses the HUD stone slots, directional arrows, Dash and Parry 
 **AUTOMATED_REGRESSION** — Godot 4.8 headless with temporary profiles passed 58 touch checks and 61 interface checks. Frame containment and caption widths passed at 960×540, 1920×1080 and 2340×1080. The additional phone and tablet layout probe found no overlap with the tested HUD panels. Appearance on a real phone remains unverified. No Web export or deployment was performed.
 
 To restore the previous touch visuals and tests, run `git revert 944b914` on the review branch.
+
+## Installable mobile Web release
+
+Branch `codex/cloud-mobile-pwa` starts at `e616b84`. Commits `2e13120`, `3bf8669`, `8511004` and `ce51ed5` add the Pages manifest, icons scaled from the existing Perry idle frame, landscape safe areas, offline status and update handling. The URL, Godot project, IndexedDB paths and gameplay are unchanged.
+
+**Install on iPhone** — Open https://noahm0508.github.io/PerryParry/ in Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. Open the new icon online and wait for “Ready offline” before disconnecting. Rotate to landscape with rotation lock off. iOS can ignore the orientation hint and evict site storage. Safari and installed apps may have separate saves. Export a backup in the original game before switching and restore it from Save backups if needed.
+
+**Updates** — Use Node 24 and `npm run build:pages` after a checked Godot 4.8 Web export. Publish the complete allowlisted output together. The worker hashes its implementation and the SHA-256 inventory of the website and game. Installation rejects incomplete or mismatched releases. Save and close all game tabs and Home Screen windows to activate a waiting release. Only Perry Parry release caches are pruned.
+
+**Rollback** — Revert the source commits newest first on the feature branch. For Pages, make a new commit on top of the current deployment restoring the tree from `696f2e1` with `git restore --source=696f2e1 --staged --worktree -- .` in a clean deployment worktree. Include the following replacement `sw.js` in that commit so existing installs retire their worker on the next online visit. Keep it available for returning players. Close and reopen all clients online. Never clear site data to roll back.
+
+```js
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  for (const key of await caches.keys()) {
+    if (key.startsWith('perry-parry-pages-')) await caches.delete(key);
+  }
+  await self.registration.unregister();
+})()));
+```
+
+**Verification** — Official 4.8 stable editor and templates matched the workflow SHA-512 values. Checked import and release Web export passed with temporary storage. Node 24 Svelte check had zero errors or warnings. Pages produced 29 files (72.6 MB), staged as deployment `28fab47`. In an isolated Chromium profile at 844×390, started a run and used Save & Quit. Closed the tab, stopped the server, disabled networking and reopened the root URL. The worker served the page, Godot loaded, IndexedDB retained run_save.json and Continue returned to the dungeon. A simulated missing pack rejected an update. A valid worker waited for the open tab to close and preserved an unrelated cache. Physical iPhone installation, safe areas and iOS storage behavior remain unverified.

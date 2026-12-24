@@ -228,3 +228,11 @@ Run `XDG_DATA_HOME="$(mktemp -d)" tools/godot-checked.sh --fixed-fps 60 --script
 **AUTOMATED_REGRESSION** — Four new assertions failed before the change. Godot 4.8 headless passed 52 touch checks, 608 combat upgrade checks and the controller suite with temporary profiles. No errors or leak warnings were reported. Physical phone verification remains pending. The published site remains at `002f4fa`.
 
 The documentation command inadvertently applied a revert. Commit `5190c92` restores the tested code. To restore the earlier touch behavior and its tests, run `git revert 5190c92` on the review branch.
+
+## Touch HUD styling
+
+Commit `944b914` reuses the HUD stone slots, directional arrows, Dash and Parry icons, BoldPixels type and gold/cyan palette. Pressed actions shift down and highlight. Cooldowns dim the icon and show remaining seconds. Visible frames fit inside the existing touch circles. Positions, input handling and combat rules are unchanged.
+
+**AUTOMATED_REGRESSION** — Godot 4.8 headless with temporary profiles passed 58 touch checks and 61 interface checks. Frame containment and caption widths passed at 960×540, 1920×1080 and 2340×1080. The additional phone and tablet layout probe found no overlap with the tested HUD panels. Appearance on a real phone remains unverified. No Web export or deployment was performed.
+
+To restore the previous touch visuals and tests, run `git revert 944b914` on the review branch.

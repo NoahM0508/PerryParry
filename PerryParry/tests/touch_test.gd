@@ -96,6 +96,7 @@ func _run() -> void:
 	Input.parse_input_event(key_event)
 	Input.flush_buffered_events()
 	check(not pad.active and not pad.visible,"Physical keyboard reclaims automatic input")
+	key_event = key_event.duplicate()
 	key_event.pressed = false
 	Input.parse_input_event(key_event)
 	Input.flush_buffered_events()

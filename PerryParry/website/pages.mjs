@@ -1,3 +1,4 @@
+import { buildPwa } from './pwa.mjs';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,6 +50,7 @@ for (const entry of readdirSync(join(out, '_app'), {recursive: true, withFileTyp
 if (!files.some(file => file.startsWith('_app/immutable/entry/start.'))) {
   throw Error('Svelte entry point missing');
 }
+buildPwa(out, files);
 const bytes = files.reduce((total, file) => total + statSync(join(out, file)).size, 0);
 console.log('Pages: ' + files.length + ' files, ' + (bytes/1e6).toFixed(1) + ' MB');
 if (publish) publishSite();

@@ -159,8 +159,22 @@ func acquire() -> void:
 		return
 	var weapon = player.weapon_holder.get_weapon()
 	if not weapon or not weapon.stats: return
-	var origin: Vector2 = player.global_position
 	var limit: float = weapon.stats.max_range * (1.0 + player.combat_stats.range_bonus / 100.0)
+	var point := nearest_visible_enemy(limit)
+	if point.is_finite():
+		target = point
+		firing = true
+
+func parry_direction() -> Vector2:
+	if not direction.is_zero_approx(): return direction
+	# A guard targets the enemy independently of weapon range or manual fire.
+	var point := nearest_visible_enemy(INF)
+	if not point.is_finite(): return player.last_direction
+	return player.global_position.direction_to(point)
+
+func nearest_visible_enemy(limit: float) -> Vector2:
+	var origin: Vector2 = player.global_position
+	var nearest := Vector2.INF
 	var best := limit * limit
 	var viewport := get_viewport_rect()
 	var transform: Transform2D = player.get_canvas_transform()
@@ -180,8 +194,8 @@ func acquire() -> void:
 		query.to = point
 		if not player.get_world_2d().direct_space_state.intersect_ray(query).is_empty(): continue
 		best = distance
-		target = point
-		firing = true
+		nearest = point
+	return nearest
 
 func _draw() -> void:
 	if not active: return

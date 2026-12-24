@@ -645,9 +645,7 @@ func execute_parry() -> void:
 	# deflection handler, so the player can immediately parry again.
 
 func update_parry_aim_direction() -> void:
-	var new_direction := global_position.direction_to(aim_point())
-	if touch.active:
-		new_direction = last_direction if touch.direction.is_zero_approx() else touch.direction
+	var new_direction := touch.parry_direction() if touch.active else global_position.direction_to(aim_point())
 	if new_direction.length_squared() == 0.0:
 		new_direction = parry_aim_direction
 	if new_direction.length_squared() == 0.0:

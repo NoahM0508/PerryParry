@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 
-export function buildPwa(out, files) {
+export function buildIcons(out) {
+  const files = [];
   // Scale the title's first idle frame with nearest-neighbor sampling.
   const sprite = PNG.sync.read(readFileSync(new URL(
     '../assets/Perry/1 Pink_Monster/Pink_Monster_Idle_4.png', import.meta.url)));
@@ -34,6 +35,10 @@ export function buildPwa(out, files) {
   }));
   files.push('manifest.webmanifest');
 
+  return files;
+}
+
+export function buildPwa(out, files) {
   const inventory = {};
   for (const file of files.filter(name => name !== '.nojekyll').sort()) {
     inventory[file] = 'sha256-' + createHash('sha256')

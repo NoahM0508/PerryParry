@@ -2,3 +2,6 @@ node_modules/
 .svelte-kit/
 build/
 pages-dist/
+
+/static/perry-*.png
+/static/manifest.webmanifest

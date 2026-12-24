@@ -1,4 +1,4 @@
-import { buildPwa } from './pwa.mjs';
+import { buildIcons, buildPwa } from './pwa.mjs';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,6 +29,7 @@ function validateGame(directory) {
 }
 
 validateGame(join(root, 'static'));
+const installFiles = buildIcons(join(root, 'static'));
 execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], {
   cwd: root, stdio: 'inherit',
   env: { ...process.env, PERRY_PAGES: '1', BASE_PATH: '/PerryParry' }
@@ -38,7 +39,7 @@ writeFileSync(join(out, '.nojekyll'), '');
 copyFileSync(join(root, 'LUCIDE-LICENSE.txt'), join(out, 'LUCIDE-LICENSE.txt'));
 
 // Publish only the static output. Do not push the preview, source or arbitrary files in static/.
-const files = ['index.html', '.nojekyll', 'LUCIDE-LICENSE.txt', ...game.map(name => 'game/' + name)];
+const files = [...installFiles, 'index.html', '.nojekyll', 'LUCIDE-LICENSE.txt', ...game.map(name => 'game/' + name)];
 for (const entry of readdirSync(join(out, '_app'), {recursive: true, withFileTypes: true})) {
   if (!entry.isFile()) continue;
   const file = resolve(entry.parentPath, entry.name).slice(out.length + 1).replaceAll('\\', '/');

@@ -8,7 +8,8 @@ const SIZES := [Vector2i(960,540), Vector2i(1152,648), Vector2i(1280,720), Vecto
 const MODES := [Window.MODE_WINDOWED, Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 const FPS := [0, 60, 90, 120, 144, 165, 240]
 const ACTIONS := {"Left":"Left", "Right":"Right", "Up":"Up", "Down":"Down", "Space":"Parry", "L_Shift":"Dash", "Left Click":"Shoot", "Reload":"Reload", "Swap_Weapon":"Swap", "Q":"Drop", "E":"Pick up", "map":"Map", "pause":"Pause", "ui_accept":"Confirm"}
-const DEFAULTS := {"Master":100, "Music":100, "SFX":100, "Zoom":100, "GUI":120, "Shake":60, "Mode":0, "Size":1, "VSync":1, "FPS":0, "Lighting":85, "Effects":1, "ClearWarnings":0, "ReducedImpacts":0}
+const DEFAULTS := {"Master":100, "Music":100, "SFX":100, "Zoom":100, "GUI":120, "Shake":60, "Mode":0, "Size":1, "VSync":1, "FPS":0, "Lighting":85, "Effects":1, "ClearWarnings":0, "ReducedImpacts":0, "Touch":0}
+var touch_detected := OS.has_feature("mobile")
 var values := DEFAULTS.duplicate()
 var defaults := {}
 var bindings := {}
@@ -99,6 +100,7 @@ func load_preferences(path := PATH) -> void:
 
 func bounded(key: String, value: int) -> int:
 	match key:
+		"Touch": return clampi(value, 0, 2)
 		"Mode": return clampi(value, 0, MODES.size()-1)
 		"Size": return clampi(value, 0, SIZES.size()-1)
 		"FPS": return clampi(value, 0, FPS.size()-1)

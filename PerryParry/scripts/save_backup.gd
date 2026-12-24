@@ -81,7 +81,7 @@ func preferences_config(p) -> String:
 		if not settings.DEFAULTS.has(key): return ""
 	var cfg := ConfigFile.new()
 	for key in settings.DEFAULTS:
-		var n = p.options.get(key, 0 if key in ["ClearWarnings", "ReducedImpacts"] else null)
+		var n = p.options.get(key, 0 if key in ["ClearWarnings", "ReducedImpacts", "Touch"] else null)
 		if not Codec.whole(n) or settings.bounded(key,int(n)) != n: return ""
 		cfg.set_value("options",key,int(n))
 	var used := {}

@@ -134,6 +134,7 @@ func _preferences() -> void:
 		_choices(left, "Effects", ["Steady light", "Dynamic light"], "Lighting effects")
 		_choices(left, "ReducedImpacts", ["Full", "Reduced"], "Impact effects")
 		_choices(left, "ClearWarnings", ["Standard", "High contrast"], "Attack warnings")
+		_choices(left, "Touch", ["Automatic", "On", "Off"], "Touch controls")
 		_label(left, "Reduced impacts hide hit sparks and impact flashes.", Color("91ecd3"))
 		return
 	_label(left, "DISPLAY", Color("91ecd3"))

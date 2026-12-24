@@ -164,11 +164,8 @@ func _ready() -> void:
 	$Perry/Camera2D.reset_smoothing()
 	map_panel.mini = true
 	$Perry/HUD/Control.add_child(map_panel)
-	map_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	map_panel.offset_left = -226
-	map_panel.offset_right = -20
-	map_panel.offset_top = -202
-	map_panel.offset_bottom = -20
+	perry.touch.mode_changed.connect(_place_map)
+	_place_map()
 	map_panel.visible = run.get("map_visible", false)
 	map_hint.name = "MinimapHint"
 	map_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -370,9 +367,19 @@ func _gate(room: Dictionary) -> void:
 	gate.add_child(emblem)
 	add_child(gate)
 
+func _place_map() -> void:
+	# Reserve the lower right for dash and parry, including at 130% HUD.
+	var mobile: bool = perry.touch.active
+	map_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT if mobile else Control.PRESET_BOTTOM_RIGHT)
+	map_panel.offset_left = -178 if mobile else -226
+	map_panel.offset_right = -20
+	map_panel.offset_top = 116 if mobile else -202
+	map_panel.offset_bottom = 255 if mobile else -20
+	_update_map_hint()
+
 func _update_map_hint() -> void:
 	var events := InputMap.action_get_events("map")
-	if events.is_empty():
+	if perry.touch.active or events.is_empty():
 		map_hint.text = ""
 		map_hint.hide()
 		return

@@ -124,11 +124,14 @@ var surge_timer := 0.0
 
 # --- DIRECTIONAL PARRY STATE ---
 var parry_aim_direction: Vector2 = Vector2.RIGHT
+var touch := preload("res://PerryParry/scripts/touch_controls.gd").new()
 var stick_aim := Vector2.ZERO
 var _stick_axes := Vector2.ZERO
 var _aim_device := -1
 
 func aim_point() -> Vector2:
+	if touch.active:
+		return touch.target if touch.firing else global_position + last_direction * 128.0
 	if stick_aim.is_zero_approx():
 		return get_global_mouse_position()
 	return global_position + stick_aim * 128.0
@@ -136,7 +139,7 @@ func aim_point() -> Vector2:
 # Keep the pad reticle nearby, but converge the offset muzzle farther down
 # the same line so barrel compensation does not amplify over long shots.
 func weapon_target() -> Vector2:
-	if stick_aim.is_zero_approx(): return aim_point()
+	if touch.active or stick_aim.is_zero_approx(): return aim_point()
 	return global_position + stick_aim * 640.0
 
 func _input(event: InputEvent) -> void:
@@ -188,6 +191,11 @@ func get_guard_recovery() -> float:
 	return parry_whiff_cooldown * (1.0 - combat_stats.guard_cut / 100.0) * penalty
 
 func _ready() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 11
+	add_child(layer)
+	touch.player = self
+	layer.add_child(touch)
 	Input.joy_connection_changed.connect(_on_pad_changed)
 	add_to_group("Player")
 	var style := preload("res://PerryParry/scripts/upgrade_skin.gd")
@@ -262,6 +270,7 @@ func _ready() -> void:
 		hud.visible = true
 	emit_signal("health_changed", health, max_health)
 func _physics_process(delta: float) -> void:
+	touch.refresh()
 	quick_timer = maxf(0, quick_timer - delta)
 	wind_timer = maxf(0, wind_timer - delta)
 	momentum_timer = maxf(0, momentum_timer - delta)
@@ -312,13 +321,14 @@ func _physics_process(delta: float) -> void:
 	process_passive_regen(delta)
 
 	# Movement Logic
-	var input_direction := Input.get_vector("Left", "Right", "Up", "Down", 0.22).normalized()
+	var input_direction := touch.direction if touch.active else Input.get_vector("Left", "Right", "Up", "Down", 0.22).normalized()
 
 	if input_direction.length_squared() > 0.0:
 		last_direction = input_direction
 
 	# Dash Input
-	var dash_pressed: bool = Input.is_action_just_pressed("L_Shift")
+	var dash_pressed: bool = touch.dash_pending or Input.is_action_just_pressed("L_Shift")
+	touch.dash_pending = false
 	# Parry starts on the input event, so it wins a same-tick tie without spending dash.
 	if dash_pressed and not is_parrying and not is_dashing and dash_cooldown_timer <= 0.0:
 		if input_direction.length_squared() > 0.0:
@@ -363,6 +373,7 @@ func _physics_process(delta: float) -> void:
 	if is_dashing and combat_stats.has_dash_strike:
 		process_dash_strike(previous_position, global_position)
 
+	if touch.active: touch.acquire()
 	# --- ANIMATION & FACING LOGIC ---
 	var aim := aim_point() - global_position
 	anim.flip_h = aim.x < 0.0
@@ -376,7 +387,8 @@ func _physics_process(delta: float) -> void:
 				anim.play("Idle")
 
 
-	if Input.is_action_pressed("Left Click") and not (is_in_group("PracticePlayer") and get_viewport().gui_get_hovered_control() is BaseButton):
+	var shoot := touch.firing if touch.active else Input.is_action_pressed("Left Click")
+	if shoot and not (is_in_group("PracticePlayer") and get_viewport().gui_get_hovered_control() is BaseButton):
 		weapon_holder.fire()
 	if Input.is_action_just_pressed("Reload"):
 		weapon_holder.reload()
@@ -495,6 +507,8 @@ func get_crit_overload_bonus() -> float:
 	return combat_stats.crit_bonus if has_crit_overload_bonus() else 0.0
 
 func die() -> void:
+	touch.reset()
+	touch.hide()
 	# A shard can open the picker earlier in the same physics callback.
 	# Cancel without emitting upgrade_finished, which would heal or rebuild.
 	pending_upgrade_queue.clear()
@@ -557,9 +571,12 @@ func _on_weapon_ammo_changed(current: int, max: int) -> void:
 func _on_weapon_reload_finished() -> void:
 	emit_signal("weapon_reloaded", weapon_inventory.equipped_slot)
 
-func _unhandled_input(_event: InputEvent) -> void:
-	if _event.is_action_pressed("Space") and parry_cooldown_timer <= 0.0 and not is_parrying and not is_dashing and health > 0:
+func try_parry() -> void:
+	if parry_cooldown_timer <= 0.0 and not is_parrying and not is_dashing and health > 0:
 		execute_parry()
+
+func _unhandled_input(_event: InputEvent) -> void:
+	if _event.is_action_pressed("Space"): try_parry()
 	if _event.is_action_pressed("Q"):
 		drop_active_weapon()
 	elif _event.is_action_pressed("Swap_Weapon"):
@@ -630,6 +647,8 @@ func execute_parry() -> void:
 
 func update_parry_aim_direction() -> void:
 	var new_direction := global_position.direction_to(aim_point())
+	if touch.active:
+		new_direction = last_direction if touch.direction.is_zero_approx() else touch.direction
 	if new_direction.length_squared() == 0.0:
 		new_direction = parry_aim_direction
 	if new_direction.length_squared() == 0.0:

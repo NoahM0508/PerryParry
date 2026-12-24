@@ -1,0 +1,155 @@
+extends "res://PerryParry/tests/combat_upgrade_test.gd"
+
+func finger(id: int, point: Vector2, pressed := true, canceled := false) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = id
+	event.position = root.get_final_transform() * point
+	event.pressed = pressed
+	event.canceled = canceled
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func tap_pad(key: String) -> void:
+	var point: Vector2 = player.touch.centers[key]
+	finger(6,point)
+	finger(6,point,false)
+	await physics_frame
+	await physics_frame
+	await process_frame
+
+func _run() -> void:
+	manager = root.get_node("UpgradeManager")
+	root.content_scale_size = Vector2i(1152,648)
+	root.size = Vector2i(1152,648)
+	manager.reset_run_state()
+	var settings = root.get_node("SettingsManager")
+	settings.touch_detected = false
+	world = Node2D.new()
+	root.add_child(world)
+	current_scene = world
+	enemy_scene = load("res://PerryParry/scenes/Enemy.tscn")
+	player = load("res://PerryParry/scenes/Perry.tscn").instantiate()
+	world.add_child(player)
+	player.position = Vector2(450,300)
+	var pad = player.touch
+	await physics_frame
+	await physics_frame
+	check(not pad.active, "Desktop starts without assistance")
+	var center: Vector2 = pad.centers.move
+	finger(0,center)
+	check(pad.active and pad.visible and pad.direction == Vector2.ZERO, "Automatic first touch and deadzone")
+	var drag := InputEventScreenDrag.new()
+	drag.index = 0
+	drag.position = root.get_final_transform() * (center + Vector2.LEFT * 80)
+	Input.parse_input_event(drag)
+	Input.flush_buffered_events()
+	var near := enemy_at(player.position + Vector2(90,0))
+	var far := enemy_at(player.position + Vector2(0,-155))
+	var weapon = player.weapon_holder.get_weapon()
+	var ammo: int = weapon.current_ammo
+	await physics_frame
+	await physics_frame
+	check(player.velocity.x < 0 and pad.firing, "Move left while auto-firing")
+	check(player.aim_point().is_equal_approx(near.get_node("CollisionShape2D").global_position), "Nearest target center")
+	check(weapon.current_ammo < ammo, "Uses equipped weapon ammo")
+	finger(1,pad.centers.Space)
+	check(player.is_parrying and player.parry_aim_direction == Vector2.LEFT, "Parry opposite weapon")
+	finger(2,pad.centers.L_Shift)
+	await physics_frame
+	await physics_frame
+	check(not player.is_dashing and pad.direction == Vector2.LEFT, "No dash cancel or stick theft")
+	finger(1,Vector2.ZERO,false)
+	finger(2,Vector2.ZERO,false)
+	finger(0,Vector2.ZERO,false,true)
+	check(pad.direction == Vector2.ZERO, "Cancel releases movement")
+	var wall := wall_at(player.position + Vector2(40,0),Vector2(8,80))
+	await physics_frame
+	await physics_frame
+	check(player.aim_point().is_equal_approx(far.get_node("CollisionShape2D").global_position), "Skip nearer target behind wall")
+	far.queue_free()
+	for i in 20: await physics_frame
+	check(not pad.firing and not player.is_dashing, "No stale dash or firing into cover")
+	check(player.last_direction == Vector2.LEFT, "Idle remembers movement")
+	finger(0,pad.centers.L_Shift)
+	await physics_frame
+	await physics_frame
+	check(player.is_dashing and player.velocity.x < 0, "Idle dash follows last movement")
+	finger(3,center + Vector2.DOWN * 60)
+	paused = true
+	check(not pad.visible and pad.fingers.is_empty() and pad.direction == Vector2.ZERO, "Pause clears touches")
+	paused = false
+	await physics_frame
+	check(pad.visible and pad.direction == Vector2.ZERO, "Resume neutral")
+	finger(4,pad.size / 2)
+	await physics_frame
+	await physics_frame
+	check(pad.firing and (player.get_canvas_transform()*pad.target).distance_to(pad.size/2) < 10, "Hold world to shoot breakables")
+	settings.values.Touch = 2
+	await physics_frame
+	await physics_frame
+	finger(5,center)
+	check(not pad.active and not pad.visible and pad.fingers.is_empty(), "Explicit Off")
+	settings.values.Touch = 1
+	settings.touch_detected = false
+	await physics_frame
+	await physics_frame
+	check(pad.visible, "Explicit On")
+	near.queue_free()
+	wall.queue_free()
+	manager.start_mode("Standard",[],42)
+	await scene_changed
+	await process_frame
+	player = current_scene.perry
+	pad = player.touch
+	var hud = get_first_node_in_group("HUD")
+	for resolution in [Vector2i(960,540), Vector2i(1920,1080), Vector2i(2340,1080)]:
+		root.size = resolution
+		await process_frame
+		await process_frame
+		var fits := true
+		for key in pad.centers:
+			var r: float = pad.radius(key)
+			if not pad.get_rect().grow(-r).has_point(pad.centers[key]): fits = false
+			for other in pad.centers:
+				if key != other and pad.centers[key].distance_to(pad.centers[other]) < r + pad.radius(other):
+					fits = false
+		check(fits,"Controls in bounds without overlap %s" % resolution)
+		for scale in [75,120,130]:
+			settings.values.GUI = scale
+			settings.apply_live()
+			await process_frame
+			await process_frame
+			var clear := true
+			for panel in [hud.ammo_panel,hud.inventory_panel,hud.vitals,hud.boss_box,hud.wave_label,hud.banner_label,current_scene.map_panel]:
+				var bounds: Rect2 = panel.get_global_transform_with_canvas() * Rect2(Vector2.ZERO,panel.size)
+				for key in pad.centers:
+					var closest: Vector2 = pad.centers[key].clamp(bounds.position,bounds.end)
+					if closest.distance_to(pad.centers[key]) < pad.radius(key):
+						print("Overlap ",panel.name," ",bounds," ",key)
+						clear = false
+			check(clear,"HUD clear at %s / %d%%" % [resolution,scale])
+	var slot: int = player.weapon_inventory.equipped_slot
+	var starter = player.weapon_holder.get_weapon()
+	starter.current_ammo = 2
+	await tap_pad("Reload")
+	check(starter.is_reloading,"Touch reload")
+	await tap_pad("Swap_Weapon")
+	check(player.weapon_inventory.equipped_slot != slot, "Touch swap")
+	await tap_pad("Swap_Weapon")
+	await tap_pad("Q")
+	check(not player.weapon_holder.get_weapon(), "Touch drop")
+	for i in 5: await physics_frame
+	await tap_pad("E")
+	check(is_instance_valid(player.weapon_holder.get_weapon()),"Use picks up floor weapon")
+	var was_visible: bool = current_scene.map_panel.visible
+	finger(0,pad.centers.map)
+	finger(0,pad.centers.map,false)
+	await process_frame
+	check(current_scene.map_panel.visible != was_visible,"Touch map action")
+	finger(0,pad.centers.pause)
+	await process_frame
+	check(paused and not pad.visible, "Touch pause opens menu")
+	paused = false
+	await process_frame
+	print("Touch: %d failures, %d checks" % [failures, checks])
+	quit(1 if failures else 0)

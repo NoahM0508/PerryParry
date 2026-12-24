@@ -1,5 +1,5 @@
 extends SceneTree
-## Run with --fixed-fps 60 --script ... -- <seed> <starting card> [legacy-strafe] [ooze <hero>].
+## Run with --fixed-fps 60 --script ... -- <seed> <starting card> [legacy-strafe] [core-only] [ooze <hero>].
 ## Standard campaign inputs only after granting the controlled starting ranks.
 var manager
 var waypoint := Vector2.ZERO
@@ -12,6 +12,9 @@ var pressure_frames := 0
 var moving_frames := 0
 var last_progress := 0
 var respect_cover := false
+var core_only := false
+var invalid_attempts := 0
+var skipped_threat_frames := 0
 var boss_frames := {}
 var boss_hits := []
 
@@ -77,10 +80,11 @@ func choose(player) -> void:
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() < 2 or not args[0].is_valid_int() or args[1] not in ["baseline","quickdraw","fire_rate","velocity_rounds","heavy_caliber"]:
-		printerr("Expected <seed> <starting card> [legacy-strafe] [ooze <hero>]")
+		printerr("Expected <seed> <starting card> [legacy-strafe] [core-only] [ooze <hero>]")
 		quit(1)
 		return
 	respect_cover = "legacy-strafe" not in args
+	core_only = "core-only" in args
 	var layout := int(args[0])
 	var grant := args[1]
 	seed(layout)
@@ -156,7 +160,8 @@ func run() -> void:
 	result.merge({"respect_cover":respect_cover,"seed":str(layout),"grant":grant,"outcome":outcome,"stages":stages,
 		"splits":manager.records.last.splits if manager.records.current.is_empty() else manager.records.current.splits})
 	if audit:
-		result.merge({"hero":args[-1],"boss_frames":boss_frames,"boss_hits":boss_hits})
+		result.merge({"core_only":core_only,"invalid_attempts":invalid_attempts,
+			"skipped_threat_frames":skipped_threat_frames,"hero":args[-1],"boss_frames":boss_frames,"boss_hits":boss_hits})
 	print("AUDIT ", JSON.stringify(result))
 	quit()
 
@@ -199,15 +204,25 @@ func play(player) -> void:
 	if tick < until_tick: move = detour
 	var danger := 95.0
 	var incoming := false
+	var invalid := false
+	var skipped := false
 	for shot in get_nodes_in_group("Projectiles"):
 		if shot.get("shooter") == player: continue
 		var offset: Vector2 = shot.global_position - player.position
 		if offset.length() < danger and shot.get("direction") != null and shot.direction.dot(offset.normalized()) < -0.65:
+			var non_core: bool = shot is Boulder and not shot.core
+			if core_only and non_core:
+				skipped = true
+				continue
+			invalid = non_core
 			danger = offset.length()
 			direction = offset.normalized()
 			incoming = true
+	if skipped: skipped_threat_frames += 1
 	if tick%3 == 0 or incoming: aim(direction)
-	if incoming and not player.is_parrying and player.parry_cooldown_timer <= 0: tap("Space")
+	if incoming and not player.is_parrying and player.parry_cooldown_timer <= 0:
+		if invalid: invalid_attempts += 1
+		tap("Space")
 	for action in ["Right","Left","Up","Down"]: Input.action_release(action)
 	if abs(move.x) > 0.15: Input.action_press("Right" if move.x > 0 else "Left",min(1,abs(move.x)))
 	if abs(move.y) > 0.15: Input.action_press("Down" if move.y > 0 else "Up",min(1,abs(move.y)))

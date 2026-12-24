@@ -220,3 +220,13 @@ git commit -m "Revert cloud combat and touch audit"
 - **AUTOMATED_REGRESSION** — The new quick-flick regression failed before the fix. Afterward, all six rapid releases and six held controls in the seed 42 replay moved as intended. The Godot 4.8 headless touch suite passed 46 checks, including both directions and orientation changes. Controller, interface (61) and combat upgrades (608) passed. The test now duplicates the keyboard release event to avoid a Godot warning. Five pause/resume cycles returned neutral input. Tests used isolated profiles. Physical phone and browser behavior remain unverified. No export or deployment ran.
 
 Run `XDG_DATA_HOME="$(mktemp -d)" tools/godot-checked.sh --fixed-fps 60 --script res://PerryParry/tests/touch_test.gd` after import. For a full rollback of this follow-up from its tip, create a clean review branch, run `git revert --no-commit 5120a7c..HEAD`, verify with `git diff --cached --exit-code 5120a7c --`, then commit. To remove only the portrait hint and its checks, revert `2fadeea`.
+
+## Mobile parry aim while stationary
+
+**DOCUMENTED_INTENTIONAL** — Commit  supersedes the earlier idle parry behavior. Tap Parry to guard. Outside the joystick deadzone the cone follows movement. At rest it faces the nearest living enemy on screen with clear line of sight. With no target it uses the last movement direction. Moving or stopping during the active window updates the cone immediately on the next physics tick. Weapon range, manual fire and empty slots do not affect this targeting. Rear attacks outside the cone remain unguarded. Timing, cooldowns, dash, desktop inputs and Ooze tuning are unchanged.
+
+**AUTOMATED_REGRESSION** — Four new assertions failed before the change. Godot 4.8 headless passed 52 touch checks, 608 combat upgrade checks and the controller suite with temporary profiles. No errors or leak warnings were reported. Physical phone verification remains pending. The published site remains at .
+
+To restore the earlier touch behavior and its tests, run [codex/cloud-ooze-and-combat-audit 1554202] Revert "Aim stationary touch parries at the nearest visible enemy while preserving movement control"
+ Date: Thu Dec 24 11:23:49 2026 +0000
+ 3 files changed, 7 insertions(+), 44 deletions(-) on the review branch.

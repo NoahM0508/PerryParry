@@ -62,10 +62,35 @@ func _run() -> void:
 	finger(2,Vector2.ZERO,false)
 	finger(0,Vector2.ZERO,false,true)
 	check(pad.direction == Vector2.ZERO, "Cancel releases movement")
+	await physics_frame
+	await physics_frame
+	var nearest_direction := player.global_position.direction_to(near.get_node("CollisionShape2D").global_position)
+	check(player.is_parrying and player.parry_aim_direction.is_equal_approx(nearest_direction),
+		"Releasing movement during parry turns toward the nearest enemy")
+	check(player.is_in_parry_cone(player.position + Vector2.RIGHT * 40)
+		and not player.is_in_parry_cone(player.position + Vector2.LEFT * 40),
+		"Stationary guard catches in front and leaves the rear exposed")
 	var wall := wall_at(player.position + Vector2(40,0),Vector2(8,80))
 	await physics_frame
 	await physics_frame
 	check(player.aim_point().is_equal_approx(far.get_node("CollisionShape2D").global_position), "Skip nearer target behind wall")
+	check(player.parry_aim_direction.y < -0.95, "Parry skips the enemy behind cover")
+	for i in 60: await physics_frame
+	check(not player.is_parrying, "Standing still never initiates a parry")
+	player.weapon_inventory.swap()
+	finger(3,pad.size / 2)
+	finger(1,pad.centers.Space)
+	check(not player.weapon_holder.get_weapon() and player.is_parrying and player.parry_aim_direction.y < -0.95,
+		"Stationary tap aims immediately while unarmed despite manual aim")
+	finger(1,Vector2.ZERO,false)
+	finger(3,Vector2.ZERO,false)
+	finger(0,center + Vector2.LEFT * 60)
+	await physics_frame
+	await physics_frame
+	check(player.is_parrying and player.parry_aim_direction.x < -0.99,
+		"Moving again restores stick control during the same parry")
+	finger(0,Vector2.ZERO,false)
+	player.weapon_inventory.swap()
 	far.queue_free()
 	for i in 20: await physics_frame
 	check(not pad.firing and not player.is_dashing, "No stale dash or firing into cover")
@@ -73,7 +98,7 @@ func _run() -> void:
 	for i in 40: await physics_frame
 	player.stick_aim = Vector2.RIGHT
 	await tap_pad("Space")
-	check(player.is_parrying and player.parry_aim_direction == Vector2.LEFT, "Stationary parry retains last movement")
+	check(player.is_parrying and player.parry_aim_direction == Vector2.LEFT, "No visible enemy retains last movement")
 	for i in 20: await physics_frame
 	finger(0,pad.centers.L_Shift)
 	await physics_frame

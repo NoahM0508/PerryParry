@@ -1,0 +1,13 @@
+aim,policy,seed,hero,outcome,entry_hp,exit_hp,entry_level,venom_frames,charge_frames,vortex_frames,volley_hp,charge_hp,storm_hp,unattributed_hp,non_core_targeted_parry_inputs,frames_skipping_non_core
+128px,all,24680,Guardian,death,128,0,19,1694,4212,1639,29,0,125,3,,
+128px,all,24680,Perry,ooze_clear,100,75,18,249,2799,2372,15,10,0,0,,
+128px,all,24680,Runner,death,175,0,19,1400,2226,156,132,25,18,0,,
+128px,all,4086074219,Guardian,ooze_clear,126,126,18,398,2578,412,0,0,0,0,,
+128px,all,4086074219,Perry,death,100,0,19,1110,1793,700,48,0,52,0,,
+128px,all,4086074219,Runner,ooze_clear,85,24,18,434,1392,2660,20,17,140,0,,
+128px,all,42,Guardian,death,140,0,18,2035,2546,560,45,0,95,0,,
+128px,all,42,Perry,death,92,0,18,2722,103,0,121,9,0,0,,
+128px,all,42,Runner,death,85,0,18,919,1114,1101,32,21,107,0,,
+640px,all,24680,Perry,ooze_clear,100,100,19,714,1190,2588,0,0,0,0,,
+640px,all,42,Guardian,death,138,0,18,2915,5668,2491,33,17,88,0,92,0
+640px,core-only,42,Guardian,ooze_clear,130,130,19,827,1488,1665,0,0,0,0,0,1008

@@ -168,3 +168,47 @@ git diff --cached --stat
 git diff --exit-code bb8102c --
 git commit -m "Revert velocity and campaign audit"
 ```
+
+## Cloud combat, touch and navigation review
+
+Branch `codex/cloud-ooze-and-combat-audit` starts at `eeb89e0`. Ooze, combat tuning, art and audio remain unchanged. No Web export or deployment was run.
+
+### Ooze investigation
+
+**OBSERVED_GAMEPLAY** — [Twelve first-guardian diagnostics](qa/campaign-audit/Ooze-diagnostics.csv) used Standard, God Mode off, fresh profiles, route-aware movement and no starting card grant. The first nine retain the original 128 px controller convergence. Each class cleared once across layouts 42, 24680 and 4086074219. Six runs ended in death. Storms accounted for 537 of 1,064 HP lost, volleys 442 and charges 82. Three HP remain unattributed on Guardian 24680 because the first listener missed the fatal hit after run finalization. The listener now reads the finalized record as well. Empty input counters mean unobserved. Phase frames count active physics ticks with the boss present. Damage measures HP after mitigation and can exceed entry HP when healing occurs.
+
+**DOCUMENTED_INTENTIONAL** — The Ooze Vortex launches non-core shots. Perry rejects non-core boulders for catches. Only the gold core is catchable. The original bot retargets the stick to incoming threats without this distinction and never presses dash.
+
+**BALANCE_HYPOTHESIS** — The last three rows use corrected controller aim. Perry cleared seed 24680 without taking damage. On seed 42 Guardian targeted non-core threats with 92 parry inputs and died. With `core-only`, Guardian ignored non-core threats in 1,008 frames, targeted them zero times and cleared. These inputs count targeting decisions, not guaranteed whiffs. The two runs entered at levels 18 and 19 with different HP. Layout seeds do not freeze drops or combat. This evidence supports correcting bot behavior. It cannot establish human difficulty or a causal change in clear rate. Next compare identical boss-entry snapshots with matched equipment, movement and dash use.
+
+### Controls and navigation
+
+- **AUTOMATED_REGRESSION** — The controller keeps its 128 px cursor and projects barrel aim 640 px along the same axis. The stationary rank-three Luger probe now requires all 40 hits for both direct and stick aim. Previously 21 stick shots hit. This does not predict accuracy on moving targets.
+- **DOCUMENTED_INTENTIONAL** — Options → Accessibility → Touch controls has Automatic, On and Off. Automatic starts on mobile or the first gameplay touch. Physical keys and controller or mouse buttons can take over. Drag the left pad to move. Weapons fire automatically at the nearest visible, unobstructed living enemy in range. Hold a world point to shoot a breakable. Parry follows movement or the last movement direction while idle, initially right. Dash and parry show remaining cooldowns. Use, swap, load, drop, map and pause reuse existing actions. Older settings backups default to Automatic.
+- **AUTOMATED_REGRESSION** — The campaign bot follows its route past obscured targets by default. Use `legacy-strafe` to isolate the earlier steering behavior. A separate runtime issue left a chasing enemy stationary at (288, 192) after a barricade opened. The old partial path had finished. A new navigation map iteration now reissues the destination even for a stationary player. Waiting 150 frames before breaking the wall reproduced the failure before the fix. Three subsequent runs passed.
+- **AUTOMATED_REGRESSION** — Deferring touch UI creation until scene readiness eliminated four orphan canvas items when room probes discarded unmounted scenes. Touch mode relocates the minimap and suppresses its keyboard hint. Layout checks cover HUD scales 75%, 120% and 130% at 960×540, 1920×1080 and 2340×1080.
+
+### Verification and remaining release checks
+
+Godot 4.8 stable, headless, isolated imported copies, temporary profiles and the checked log wrapper. The final targeted runs passed with no reported errors or leaks. Touch 39, velocity 275, interface 61, save/continue 127, combat upgrades 608 and boss phases 25 checks passed. Controller, navigation, doorway and five-minute overtime also passed. Cold import warned about the existing nested UI theme sample project.
+
+The final overtime fixture retired 240 enemies with 239 eligible drops. All 4,780 XP remained loose, zero collected. Orphans were zero at all five minute boundaries. Across 18,034 headless process intervals p50 was 1.922 ms, p95 6.728 ms, p99 12.301 ms and max 251.339 ms. Peak static memory was 219,340,471 bytes. The maximum is unexplained. The cloud CPU was shared with other checks. These intervals do not measure rendered phone performance. Real touch latency, device safe areas, browser gesture interception, audio and hardware frame pacing remain unobserved. Verify on a phone in landscape, including simultaneous movement and parry, menu taps, app suspension, upgrade resume and a crowded overtime encounter before release.
+
+Reproduce from an imported checkout with Godot 4.8 on PATH. The optional `core-only` argument isolates the bot policy. Omit it for the comparison. Use commit `ad4ceec` with `respect-cover ooze Perry` after the card name for the original aim.
+
+```bash
+XDG_DATA_HOME="$(mktemp -d)" tools/godot-checked.sh --fixed-fps 60 --script res://PerryParry/tests/touch_test.gd
+XDG_DATA_HOME="$(mktemp -d)" tools/godot-checked.sh --fixed-fps 60 --script res://PerryParry/tests/campaign_audit.gd -- 42 baseline core-only ooze Guardian
+XDG_DATA_HOME="$(mktemp -d)" tools/godot-checked.sh --fixed-fps 60 --script res://PerryParry/tests/stability_test.gd -- long profile
+```
+
+### Rollback
+
+For immediate input fallback select Off. To roll back just touch on a clean review branch, revert `9ef2137`, `b833785`, then `c97225c`. Revert `90d54ef` separately for enemy navigation. For a complete rollback from the review tip, including the controller, bot diagnostics and report, create a fresh branch and verify the staged tree matches the base. Use `git revert --abort` if a conflict interrupts the sequence.
+
+```bash
+git switch -c review/revert-touch-audit codex/cloud-ooze-and-combat-audit
+git revert --no-commit eeb89e0..HEAD
+git diff --cached --exit-code eeb89e0 --
+git commit -m "Revert cloud combat and touch audit"
+```

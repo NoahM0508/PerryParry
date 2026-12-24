@@ -124,7 +124,7 @@ var surge_timer := 0.0
 
 # --- DIRECTIONAL PARRY STATE ---
 var parry_aim_direction: Vector2 = Vector2.RIGHT
-var touch := preload("res://PerryParry/scripts/touch_controls.gd").new()
+@onready var touch := preload("res://PerryParry/scripts/touch_controls.gd").new()
 var stick_aim := Vector2.ZERO
 var _stick_axes := Vector2.ZERO
 var _aim_device := -1

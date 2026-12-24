@@ -134,6 +134,11 @@ func cursor_target() -> Vector2:
 		return wielder.aim_point()
 	return get_global_mouse_position()
 
+func fire_target() -> Vector2:
+	if is_instance_valid(wielder) and wielder.has_method("weapon_target"):
+		return wielder.weapon_target()
+	return cursor_target()
+
 func _process(delta: float) -> void:
 	if not aim_at_cursor:
 		return
@@ -145,7 +150,7 @@ func _process(delta: float) -> void:
 			reload_sprite.visible = is_reloading and reload_crosshair.visible
 		elif reload_crosshair.visible:
 			_hide_reload_cursor()
-	aim_at_point(target)
+	aim_at_point(fire_target())
 
 func muzzle_offset(direction: Vector2) -> Vector2:
 	var offset := stats.muzzle_position

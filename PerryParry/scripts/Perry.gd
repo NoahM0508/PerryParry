@@ -133,6 +133,12 @@ func aim_point() -> Vector2:
 		return get_global_mouse_position()
 	return global_position + stick_aim * 128.0
 
+# Keep the pad reticle nearby, but converge the offset muzzle farther down
+# the same line so barrel compensation does not amplify over long shots.
+func weapon_target() -> Vector2:
+	if stick_aim.is_zero_approx(): return aim_point()
+	return global_position + stick_aim * 640.0
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
 		if event.device != _aim_device:

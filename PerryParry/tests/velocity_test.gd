@@ -117,7 +117,7 @@ func aim_probe(weapon) -> void:
 				for frame in 60: await physics_frame
 				var hit: bool = enemy.current_health < 100
 				hits += int(hit)
-				check(hit == crosses and (not direct or hit), "Aim direct %s angle %d distance %d path offset %.2f" % [direct,i,distance,offset])
+				check(hit == crosses and hit, "Aim direct %s angle %d distance %d path offset %.2f" % [direct,i,distance,offset])
 				enemy.queue_free()
 				await clear_projectiles()
 		print("Aim direct ", direct, " / 40 fired / ",crossings," crossings / ",hits," hits")

@@ -50,6 +50,7 @@ var nav_refresh_timer: float = 0.0
 var cover_refresh_timer: float = 0.0
 var cover_position: Vector2
 var has_cover_position: bool = false
+var _nav_iteration := 0
 var _nav_target: Vector2
 var _has_nav_target: bool = false
 # The environment filter is identical for all enemies targeting the same player.
@@ -501,11 +502,16 @@ func navigation_is_ready() -> bool:
 func navigate_toward(destination: Vector2) -> Vector2:
 	if nav_agent == null:
 		return global_position.direction_to(destination)
-	if not navigation_is_ready():
+	var iteration := NavigationServer2D.map_get_iteration_id(nav_agent.get_navigation_map())
+	if iteration == 0:
 		return Vector2.ZERO
-	if not _has_nav_target or nav_refresh_timer <= 0.0:
+	# An agent can finish a partial path against a barricade. Reissue even a
+	# stationary target once the server publishes the newly opened route.
+	var map_changed := iteration != _nav_iteration
+	if map_changed or not _has_nav_target or nav_refresh_timer <= 0.0:
 		var first_target := not _has_nav_target
-		if not _has_nav_target or _nav_target.distance_to(destination) > 8.0:
+		if map_changed or first_target or _nav_target.distance_to(destination) > 8.0:
+			_nav_iteration = iteration
 			nav_agent.target_position = destination
 			_nav_target = destination
 			_has_nav_target = true

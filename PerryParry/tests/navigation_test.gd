@@ -160,7 +160,8 @@ func destructible_opening() -> void:
 	check(enemy.path_to_position(player.global_position).is_empty(), "Intact barricade seals the route")
 	enemy.change_state(enemy.State.CHASE)
 	enemy.set_physics_process(true)
-	for frame in range(30):
+	# Let the agent finish its old partial route before the map changes.
+	for frame in range(150):
 		await physics_frame
 	var previous: int = nav.revision
 	wall.take_damage(10000)

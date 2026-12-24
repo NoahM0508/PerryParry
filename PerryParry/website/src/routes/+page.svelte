@@ -15,9 +15,11 @@
   async function prepareOffline() {
     offline = 'Preparing offline play…';
     try {
-      const registration = await navigator.serviceWorker.register(base + '/sw.js', {
-        updateViaCache: 'none'
-      });
+      const scope = base + '/';
+      const existing = await navigator.serviceWorker.getRegistration(scope);
+      const installed = existing?.active?.scriptURL === location.origin + scope + 'sw.js';
+      const registration = installed ? existing :
+        await navigator.serviceWorker.register(scope + 'sw.js', { updateViaCache: 'none' });
       function refresh() {
         const worker = registration.installing;
         if (worker) {
@@ -32,6 +34,8 @@
       }
       registration.onupdatefound = refresh;
       refresh();
+      // A network check must never delay readiness on an offline launch.
+      if (installed && navigator.onLine) registration.update().catch(() => {});
     } catch {
       offline = 'Offline setup unavailable';
     }

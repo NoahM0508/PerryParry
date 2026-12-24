@@ -327,14 +327,13 @@ func _physics_process(delta: float) -> void:
 		last_direction = input_direction
 
 	# Dash Input
-	var dash_pressed: bool = touch.dash_pending or Input.is_action_just_pressed("L_Shift")
-	touch.dash_pending = false
+	var dash_direction := touch.pending_dash
+	touch.pending_dash = Vector2.ZERO
+	if dash_direction.is_zero_approx() and Input.is_action_just_pressed("L_Shift"):
+		dash_direction = last_direction
 	# Parry starts on the input event, so it wins a same-tick tie without spending dash.
-	if dash_pressed and not is_parrying and not is_dashing and dash_cooldown_timer <= 0.0:
-		if input_direction.length_squared() > 0.0:
-			start_dash(input_direction)
-		elif last_direction.length_squared() > 0.0:
-			start_dash(last_direction)
+	if not dash_direction.is_zero_approx() and not is_parrying and not is_dashing and dash_cooldown_timer <= 0.0:
+		start_dash(dash_direction)
 
 	if is_dashing:
 		velocity = last_direction * get_dash_speed()

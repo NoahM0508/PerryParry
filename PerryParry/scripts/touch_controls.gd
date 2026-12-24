@@ -6,7 +6,7 @@ signal mode_changed
 var player
 var active := false
 var direction := Vector2.ZERO
-var dash_pending := false
+var pending_dash := Vector2.ZERO
 var firing := false
 var target := Vector2.ZERO
 var centers := {}
@@ -57,7 +57,7 @@ func reset() -> void:
 	fingers.clear()
 	direction = Vector2.ZERO
 	knob = Vector2.ZERO
-	dash_pending = false
+	pending_dash = Vector2.ZERO
 	firing = false
 	queue_redraw()
 
@@ -114,7 +114,9 @@ func _input(event: InputEvent) -> void:
 	match action:
 		"move": move_pad(point)
 		"manual": manual = point
-		"L_Shift": dash_pending = true
+		"L_Shift":
+			# Both thumbs can lift before the next physics tick.
+			pending_dash = player.last_direction if direction.is_zero_approx() else direction
 		"Space": player.try_parry()
 		_:
 			# Use the same action path as remapped keys for doors and menus.

@@ -121,6 +121,19 @@ func _run() -> void:
 	await process_frame
 	player = current_scene.perry
 	pad = player.touch
+	# MOB-001. Both fingers lift before the physics tick consumes the dash.
+	for axis in [Vector2.LEFT, Vector2.RIGHT]:
+		var origin := player.position
+		var point: Vector2 = pad.centers.move + axis * pad.radius("move") * 0.8
+		finger(0,point)
+		finger(1,pad.centers.L_Shift)
+		finger(1,pad.centers.L_Shift,false)
+		finger(0,point,false)
+		await physics_frame
+		await physics_frame
+		check(player.is_dashing and (player.position-origin).dot(axis) > 0,
+			"Dash follows a quick flick %s" % axis)
+		for i in 72: await physics_frame
 	var hud = get_first_node_in_group("HUD")
 	for resolution in [Vector2i(960,540), Vector2i(1920,1080), Vector2i(2340,1080)]:
 		root.size = resolution

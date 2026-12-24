@@ -174,6 +174,27 @@ func _run() -> void:
 	for i in 5: await physics_frame
 	await tap_pad("E")
 	check(is_instance_valid(player.weapon_holder.get_weapon()),"Use picks up floor weapon")
+	root.size = Vector2i(390,844)
+	await process_frame
+	await process_frame
+	var hint: Label = pad.orientation_hint
+	check(hint.is_visible_in_tree() and hint.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"Nonblocking portrait recommendation")
+	check(pad.get_rect().encloses(hint.get_rect()) and hint.get_rect().end.y < pad.centers.move.y - pad.radius("move"),
+		"Portrait hint fits above joystick")
+	await create_timer(4.2).timeout
+	check(not hint.visible and pad.visible,"Portrait recommendation expires without hiding controls")
+	root.size = Vector2i(844,390)
+	await process_frame
+	await process_frame
+	root.size = Vector2i(390,844)
+	await process_frame
+	await process_frame
+	check(hint.visible,"Hint returns on portrait rotation")
+	root.size = Vector2i(844,390)
+	await process_frame
+	await process_frame
+	check(not hint.visible and pad.visible,"Rotate to landscape clears recommendation")
 	var was_visible: bool = current_scene.map_panel.visible
 	finger(0,pad.centers.map)
 	finger(0,pad.centers.map,false)

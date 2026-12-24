@@ -16,10 +16,23 @@ var manual := Vector2.ZERO
 var knob := Vector2.ZERO
 var focused := true
 var cooling := Vector2i.ZERO
+var orientation_hint := Label.new()
+var hint_timer := Timer.new()
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	orientation_hint.text = "Rotate for larger controls"
+	orientation_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	orientation_hint.mouse_filter = MOUSE_FILTER_IGNORE
+	orientation_hint.add_theme_font_size_override("font_size", 42)
+	orientation_hint.add_theme_constant_override("outline_size", 8)
+	orientation_hint.add_theme_color_override("font_outline_color", Color("100f1d"))
+	orientation_hint.hide()
+	add_child(orientation_hint)
+	hint_timer.one_shot = true
+	hint_timer.timeout.connect(orientation_hint.hide)
+	add_child(hint_timer)
 	resized.connect(layout)
 	layout()
 	refresh()
@@ -34,6 +47,17 @@ func layout() -> void:
 		"E":right - Vector2(94,207)*unit, "Swap_Weapon":right - Vector2(185,193)*unit,
 		"Reload":right - Vector2(271,185)*unit, "Q":right - Vector2(356,185)*unit,
 		"map":Vector2(size.x/2, size.y-58*unit), "pause":Vector2(size.x/2 + 89*unit, size.y-58*unit)}
+	update_orientation_hint()
+
+func update_orientation_hint() -> void:
+	if not active or size.y <= size.x:
+		hint_timer.stop()
+		orientation_hint.hide()
+		return
+	orientation_hint.size = Vector2(size.x, 64)
+	orientation_hint.position = Vector2(0, size.y - 340 * unit)
+	orientation_hint.show()
+	hint_timer.start(4.0)
 
 func radius(action: String) -> float:
 	return float({"move":64,"Space":55,"L_Shift":48}.get(action,37)) * unit
@@ -45,6 +69,7 @@ func refresh() -> void:
 	if enabled != active:
 		reset()
 		active = enabled
+		update_orientation_hint()
 		mode_changed.emit()
 	if active:
 		var timers := Vector2i(ceili(player.parry_cooldown_timer * 10),ceili(player.dash_cooldown_timer * 10))

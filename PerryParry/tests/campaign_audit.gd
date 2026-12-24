@@ -12,6 +12,19 @@ var pressure_frames := 0
 var moving_frames := 0
 var last_progress := 0
 var respect_cover := false
+var boss_frames := {}
+var boss_hits := []
+
+func record_hit(hp: int, _maximum: int) -> void:
+	var boss = get_first_node_in_group("Boss")
+	if not boss: return
+	var record = manager.records.last if manager.records.current.is_empty() else manager.records.current
+	var hits = record.recent_hits
+	if hits.is_empty() or hits.front().time != manager.dungeon_time: return
+	var hit = hits.front().duplicate()
+	hit.merge({"phase":boss.phase_title(),"tick":tick,"hp":hp,"charging":boss.charging})
+	if boss_hits.is_empty() or boss_hits.back() != hit:
+		boss_hits.append(hit)
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -72,7 +85,12 @@ func run() -> void:
 	var grant := args[1]
 	seed(layout)
 	manager = root.get_node("UpgradeManager")
-	manager.build_index = 0
+	var audit := "ooze" in args
+	manager.build_index = manager.BUILDS.find(args[-1]) if audit else 0
+	if manager.build_index < 0:
+		printerr("Append ooze Perry|Guardian|Runner")
+		quit(1)
+		return
 	manager.start_mode("Standard",[],layout)
 	await scene_changed
 	var hero = current_scene.get_node("Perry")
@@ -104,12 +122,22 @@ func run() -> void:
 			last_scene = current_scene.get_instance_id()
 			waypoint = player.position
 			last_progress = tick
+			if audit: player.health_changed.connect(record_hit)
 			stages.append(snapshot(player))
 			print("GATE ",JSON.stringify(stages.back()))
 		if player.health <= 0 or manager.records.current.get("wins",0):
 			outcome = "death" if player.health <= 0 else "clear"
 			result = snapshot(player)
 			break
+		if audit:
+			if not manager.records.current.splits.is_empty():
+				outcome = "ooze_clear"
+				result = snapshot(player)
+				break
+			var boss = get_first_node_in_group("Boss")
+			if boss and not paused:
+				var phase: String = boss.phase_title()
+				boss_frames[phase] = boss_frames.get(phase,0) + 1
 		if manager.total_kills != kills or damage != manager.records.current.damage:
 			last_progress = tick
 			kills = manager.total_kills
@@ -127,6 +155,8 @@ func run() -> void:
 			print("SAMPLE ",JSON.stringify(result))
 	result.merge({"respect_cover":respect_cover,"seed":str(layout),"grant":grant,"outcome":outcome,"stages":stages,
 		"splits":manager.records.last.splits if manager.records.current.is_empty() else manager.records.current.splits})
+	if audit:
+		result.merge({"hero":args[-1],"boss_frames":boss_frames,"boss_hits":boss_hits})
 	print("AUDIT ", JSON.stringify(result))
 	quit()
 

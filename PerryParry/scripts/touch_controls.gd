@@ -1,5 +1,10 @@
 extends Control
 ## Screen-space overlay. A finger keeps its initial role until it lifts.
+const Style := preload("res://PerryParry/scripts/upgrade_skin.gd")
+const ICONS := {
+	"Space": preload("res://PerryParry/assets/Icons/ParryIcon.png"),
+	"L_Shift": preload("res://PerryParry/assets/Icons/Speed.png"),
+}
 const LABELS := {"Space":"PARRY","L_Shift":"DASH","E":"USE","Swap_Weapon":"SWAP",
 	"Reload":"LOAD","Q":"DROP","map":"MAP","pause":"II"}
 signal mode_changed
@@ -16,11 +21,18 @@ var manual := Vector2.ZERO
 var knob := Vector2.ZERO
 var focused := true
 var cooling := Vector2i.ZERO
+# Reuse the HUD frames across redraws while the stick moves.
+var slot := Style.box(Style.SLOT, Color("ffffffdf"))
+var ready_slot := Style.box(Style.SELECTED, Color.WHITE)
+var pressed_slot := Style.box(Style.SELECTED, Color("8cffed"))
 var orientation_hint := Label.new()
 var hint_timer := Timer.new()
 
 func _ready() -> void:
+	texture_filter = TEXTURE_FILTER_NEAREST
 	mouse_filter = MOUSE_FILTER_IGNORE
+	orientation_hint.add_theme_font_override("font", Style.FONT)
+	orientation_hint.add_theme_color_override("font_color", Style.GOLD)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	orientation_hint.text = "Rotate for larger controls"
 	orientation_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -197,18 +209,57 @@ func nearest_visible_enemy(limit: float) -> Vector2:
 		nearest = point
 	return nearest
 
+# Inscribe the square HUD slots in the existing circular touch targets.
+func slot_rect(key: String) -> Rect2:
+	var side := floorf(radius(key) * sqrt(2.0))
+	return Rect2(centers[key] - Vector2.ONE * side * 0.5, Vector2.ONE * side)
+
+func caption_size(key: String) -> int:
+	return roundi((20 if ICONS.has(key) else 18) * unit)
+
 func _draw() -> void:
 	if not active: return
+	var held := fingers.values()
 	for key in centers:
-		var center: Vector2 = centers[key]
-		var r := radius(key)
-		var color := Color("94ebdb") if fingers.values().has(key) else Color("e1ecff")
-		draw_circle(center,r,Color(0.03,0.06,0.12,0.52))
-		draw_arc(center,r,0,TAU,48,color,2*unit,true)
+		var rect := slot_rect(key)
+		# Keep the icon legible over flashes even where the slot is transparent.
+		draw_rect(rect.grow(-3), Color("100f1db0"))
 		if key == "move":
-			draw_circle(center + knob * 0.62,r * 0.35,color)
+			_draw_stick(rect, held.has(key))
 		else:
-			var remaining := cooling.x if key == "Space" else (cooling.y if key == "L_Shift" else 0)
-			var caption: String = "%.1fs" % (remaining / 10.0) if remaining else LABELS[key]
-			draw_string(ThemeDB.fallback_font,center + Vector2(-r,6*unit),caption,
-				HORIZONTAL_ALIGNMENT_CENTER,2*r,maxi(12,roundi(17*unit)),color)
+			_draw_action(key, rect, held.has(key))
+
+func _draw_stick(rect: Rect2, pressed: bool) -> void:
+	draw_style_box(slot, rect)
+	var center := rect.get_center()
+	var side := rect.size.x
+	for i in 4:
+		draw_set_transform(center, i * PI / 2)
+		draw_texture_rect(Style.UP, Rect2(-side * 0.09, -side * 0.43, side * 0.18, side * 0.18), false, Style.CYAN)
+	draw_set_transform(Vector2.ZERO)
+	var thumb := center + knob * 0.5
+	var size := Vector2.ONE * roundf(side * 0.38)
+	draw_style_box(pressed_slot if pressed else ready_slot, Rect2(thumb - size * 0.5, size))
+
+func _draw_action(key: String, rect: Rect2, pressed: bool) -> void:
+	var remaining := cooling.x if key == "Space" else (cooling.y if key == "L_Shift" else 0)
+	var primary := ICONS.has(key)
+	var frame := ready_slot if primary and remaining == 0 else slot
+	draw_style_box(pressed_slot if pressed else frame, rect)
+	var center := rect.get_center()
+	if pressed: center.y += roundf(2 * unit)
+	if primary:
+		var side := roundf(rect.size.x * 0.51)
+		var icon_rect := Rect2(center - Vector2(side * 0.5, rect.size.y * 0.39), Vector2.ONE * side)
+		draw_texture_rect(ICONS[key], icon_rect, false, Color("716b86") if remaining else Color.WHITE)
+		center.y += rect.size.y * 0.26
+	var caption: String = "%.1fs" % (remaining / 10.0) if remaining else LABELS[key]
+	var color := Style.GOLD if primary else Color.WHITE
+	if pressed or remaining: color = Style.CYAN
+	var font_size := caption_size(key)
+	var width := rect.size.x - 6 * unit
+	var baseline := (Style.FONT.get_ascent(font_size) - Style.FONT.get_descent(font_size)) * 0.5
+	var pos := (center + Vector2(-width * 0.5, baseline)).round()
+	draw_string_outline(Style.FONT, pos, caption, HORIZONTAL_ALIGNMENT_CENTER, width,
+		font_size, roundi(4 * unit), Color("100f1d"))
+	draw_string(Style.FONT, pos, caption, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)

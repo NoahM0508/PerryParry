@@ -166,12 +166,26 @@ func _run() -> void:
 		await process_frame
 		await process_frame
 		var fits := true
+		var frames_fit := true
+		var labels_fit := true
 		for key in pad.centers:
 			var r: float = pad.radius(key)
+			var frame: Rect2 = pad.slot_rect(key)
+			if frame.get_center().distance_to(pad.centers[key]) + frame.size.length() / 2 > r:
+				frames_fit = false
+			if key != "move":
+				var captions := [pad.LABELS[key]]
+				if pad.ICONS.has(key): captions.append("1.0s")
+				for caption in captions:
+					var text_size: Vector2 = pad.Style.FONT.get_string_size(caption,
+						HORIZONTAL_ALIGNMENT_LEFT, -1, pad.caption_size(key))
+					if text_size.x > frame.size.x - 6 * pad.unit: labels_fit = false
 			if not pad.get_rect().grow(-r).has_point(pad.centers[key]): fits = false
 			for other in pad.centers:
 				if key != other and pad.centers[key].distance_to(pad.centers[other]) < r + pad.radius(other):
 					fits = false
+		check(frames_fit,"Stone frames stay inside touch circles %s" % resolution)
+		check(labels_fit,"Pixel captions and timers fit slots %s" % resolution)
 		check(fits,"Controls in bounds without overlap %s" % resolution)
 		for scale in [75,120,130]:
 			settings.values.GUI = scale

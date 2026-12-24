@@ -70,6 +70,11 @@ func _run() -> void:
 	for i in 20: await physics_frame
 	check(not pad.firing and not player.is_dashing, "No stale dash or firing into cover")
 	check(player.last_direction == Vector2.LEFT, "Idle remembers movement")
+	for i in 40: await physics_frame
+	player.stick_aim = Vector2.RIGHT
+	await tap_pad("Space")
+	check(player.is_parrying and player.parry_aim_direction == Vector2.LEFT, "Stationary parry retains last movement")
+	for i in 20: await physics_frame
 	finger(0,pad.centers.L_Shift)
 	await physics_frame
 	await physics_frame
@@ -84,6 +89,16 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	check(pad.firing and (player.get_canvas_transform()*pad.target).distance_to(pad.size/2) < 10, "Hold world to shoot breakables")
+	finger(4,pad.size / 2,false)
+	var key_event := InputEventKey.new()
+	key_event.keycode = KEY_F6
+	key_event.pressed = true
+	Input.parse_input_event(key_event)
+	Input.flush_buffered_events()
+	check(not pad.active and not pad.visible,"Physical keyboard reclaims automatic input")
+	key_event.pressed = false
+	Input.parse_input_event(key_event)
+	Input.flush_buffered_events()
 	settings.values.Touch = 2
 	await physics_frame
 	await physics_frame
@@ -94,6 +109,11 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	check(pad.visible, "Explicit On")
+	finger(2,center + Vector2.LEFT*60)
+	pad.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(not pad.visible and pad.fingers.is_empty(),"Focus loss clears held touch")
+	pad.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	check(pad.visible and pad.direction == Vector2.ZERO,"Focus regained neutral")
 	near.queue_free()
 	wall.queue_free()
 	manager.start_mode("Standard",[],42)

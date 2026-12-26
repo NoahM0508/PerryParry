@@ -17,7 +17,9 @@ func slide(id: int, point: Vector2) -> void:
 	Input.flush_buffered_events()
 
 func tap_pad(key: String) -> void:
-	var point: Vector2 = player.touch.centers[key]
+	await tap_point(player.touch.centers[key])
+
+func tap_point(point: Vector2) -> void:
 	finger(6,point)
 	finger(6,point,false)
 	await physics_frame
@@ -170,7 +172,7 @@ func _run() -> void:
 			"Dash follows a quick flick %s" % axis)
 		for i in 72: await physics_frame
 	var hud = get_first_node_in_group("HUD")
-	for resolution in [Vector2i(960,540), Vector2i(1920,1080), Vector2i(2340,1080)]:
+	for resolution in [Vector2i(844,390), Vector2i(960,540), Vector2i(1920,1080), Vector2i(2340,1080)]:
 		root.size = resolution
 		await process_frame
 		await process_frame
@@ -209,19 +211,101 @@ func _run() -> void:
 						print("Overlap ",panel.name," ",bounds," ",key)
 						clear = false
 			check(clear,"HUD clear at %s / %d%%" % [resolution,scale])
-	var slot: int = player.weapon_inventory.equipped_slot
+	check(not pad.centers.has("Q") and not pad.centers.has("Swap_Weapon") and pad.interaction == null,
+		"No dedicated weapon buttons or idle Use prompt")
+	var xp = hud.xp_panel
+	var compact_height: float = xp.size.y
+	check(xp.summary.visible, "Mobile XP starts compact")
+	await tap_point(pad.Gesture.screen_rect(xp).get_center())
+	await process_frame
+	check(not xp.summary.visible and xp.size.y > compact_height, "Tap expands both XP bars")
+	await tap_point(pad.Gesture.screen_rect(xp).get_center())
+	await process_frame
+	check(xp.summary.visible and xp.size.y == compact_height, "Tap collapses XP")
+	var inv = player.weapon_inventory
 	var starter = player.weapon_holder.get_weapon()
+	var first: Vector2 = pad.Gesture.screen_rect(hud.inventory_panel.slot1).get_center()
+	var second: Vector2 = pad.Gesture.screen_rect(hud.inventory_panel.slot2).get_center()
+	await tap_point(second)
+	check(inv.equipped_slot == 0, "Empty slot tap never unequips")
 	starter.current_ammo = 2
 	await tap_pad("Reload")
 	check(starter.is_reloading,"Touch reload")
-	await tap_pad("Swap_Weapon")
-	check(player.weapon_inventory.equipped_slot != slot, "Touch swap")
-	await tap_pad("Swap_Weapon")
-	await tap_pad("Q")
-	check(not player.weapon_holder.get_weapon(), "Touch drop")
-	for i in 5: await physics_frame
-	await tap_pad("E")
-	check(is_instance_valid(player.weapon_holder.get_weapon()),"Use picks up floor weapon")
+	var spare = inv.slots[0].duplicate()
+	inv.equip_weapon(spare,1)
+	finger(0,center)
+	slide(0,center + Vector2.RIGHT * 60)
+	await tap_point(second)
+	check(inv.equipped_slot == 1 and pad.direction == Vector2.RIGHT, "Tap equips while moving")
+	finger(0,center,false)
+	var held = player.weapon_holder.get_weapon()
+	finger(6,first)
+	slide(6,second)
+	slide(6,first)
+	await create_timer(0.8).timeout
+	finger(6,first,false)
+	check(inv.slots[0] != null and inv.equipped_slot == 1, "Sliding off cancels both drop and swap")
+	finger(6,second)
+	finger(6,second,false,true)
+	await create_timer(0.8).timeout
+	check(inv.slots[1] == spare, "Canceled hold leaves weapon alone")
+	finger(6,first)
+	await create_timer(0.8).timeout
+	check(inv.slots[0] == null and player.weapon_holder.get_weapon() == held,
+		"Hold drops a stowed weapon without changing the equipped one")
+	finger(6,first,false)
+	var floor_items = get_nodes_in_group("FloorWeapons").filter(func(item): return item.is_player_near)
+	check(floor_items.size() == 1 and floor_items[0].runtime_state.ammo == 2, "Stowed ammo survives drop")
+	held.current_ammo = 3
+	finger(6,second)
+	await create_timer(0.8).timeout
+	finger(6,second,false)
+	check(not player.weapon_holder.get_weapon(), "Hold drops the active weapon")
+	var active_drop
+	for item in get_nodes_in_group("FloorWeapons"):
+		if item.is_player_near and item.stats == spare: active_drop = item
+	check(is_instance_valid(active_drop), "Dropped weapon is within pickup range")
+	if active_drop:
+		var point: Vector2 = active_drop.weapon_sprite.get_global_transform_with_canvas().origin
+		finger(6,point)
+		finger(6,point,false,true)
+		check(inv.slots[1] == null, "Cancel doesn't collect an item")
+		await tap_point(point)
+		check(inv.slots.count(null) == 1, "One tap picks exactly one stacked drop")
+		for item in get_nodes_in_group("FloorWeapons"):
+			if item.is_player_near:
+				await tap_point(item.weapon_sprite.get_global_transform_with_canvas().origin)
+		check(not inv.slots.has(null), "Second tap collects remaining weapon")
+		var spare_slot: int = inv.slots.find(spare)
+		await tap_point(second if spare_slot == 1 else first)
+		check(player.weapon_holder.get_weapon().current_ammo == 3, "Pickup preserves active ammo")
+	var shop = load("res://PerryParry/scripts/dungeon_site.gd").new()
+	shop.kind = "merchant"
+	shop.guarded = false
+	shop.position = player.position
+	current_scene.add_child(shop)
+	player.drop_active_weapon()
+	await create_timer(0.25).timeout
+	check(pad.interaction == shop and "[USE]" in shop.prompt.text, "Use appears by a merchant")
+	finger(7,pad.centers.E)
+	finger(7,pad.centers.E,false)
+	await process_frame
+	check(paused and is_instance_valid(shop.dialog) and not player.weapon_holder.get_weapon(),
+		"Use opens the merchant without taking a nearby drop")
+	shop.close_menu()
+	shop.queue_free()
+	await process_frame
+	await create_timer(0.25).timeout
+	check(not is_instance_valid(pad.interaction), "Use disappears beyond interaction range")
+	settings.values.Touch = 2
+	await physics_frame
+	await physics_frame
+	check(not xp.summary.visible and hud.inventory_panel.get_global_transform_with_canvas().origin.x < 30,
+		"Desktop restores expanded XP and bottom-left weapons")
+	settings.values.Touch = 1
+	await physics_frame
+	await physics_frame
+	check(xp.summary.visible, "Touch mode remembers compact XP")
 	root.size = Vector2i(390,844)
 	await process_frame
 	await process_frame

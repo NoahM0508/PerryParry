@@ -9,6 +9,7 @@ const MODES := [Window.MODE_WINDOWED, Window.MODE_FULLSCREEN, Window.MODE_EXCLUS
 const FPS := [0, 60, 90, 120, 144, 165, 240]
 const ACTIONS := {"Left":"Left", "Right":"Right", "Up":"Up", "Down":"Down", "Space":"Parry", "L_Shift":"Dash", "Left Click":"Shoot", "Reload":"Reload", "Swap_Weapon":"Swap", "Q":"Drop", "E":"Pick up", "map":"Map", "pause":"Pause", "ui_accept":"Confirm"}
 const DEFAULTS := {"Master":100, "Music":100, "SFX":100, "Zoom":100, "GUI":120, "Shake":60, "Mode":0, "Size":1, "VSync":1, "FPS":0, "Lighting":85, "Effects":1, "ClearWarnings":0, "ReducedImpacts":0, "Touch":0}
+var touch_xp_collapsed := true  # Session only, shared across room changes.
 var touch_detected := OS.has_feature("mobile")
 var values := DEFAULTS.duplicate()
 var defaults := {}

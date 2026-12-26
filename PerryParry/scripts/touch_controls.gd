@@ -5,9 +5,13 @@ const ICONS := {
 	"Space": preload("res://PerryParry/assets/Icons/ParryIcon.png"),
 	"L_Shift": preload("res://PerryParry/assets/Icons/Speed.png"),
 }
-const LABELS := {"Space":"PARRY","L_Shift":"DASH","E":"USE","Swap_Weapon":"SWAP",
-	"Reload":"LOAD","Q":"DROP","map":"MAP","pause":"II"}
+const Gesture := preload("res://PerryParry/scripts/touch_gesture.gd")
+const LABELS := {"Space":"PARRY","L_Shift":"DASH","E":"USE",
+	"Reload":"LOAD","map":"MAP","pause":"II"}
 signal mode_changed
+var gesture: Gesture
+var interaction: Node
+var interaction_timer := 0.0
 var player
 var active := false
 var direction := Vector2.ZERO
@@ -54,10 +58,9 @@ func layout() -> void:
 	reset()
 	unit = minf(size.x / 960.0, size.y / 540.0)
 	var right := size
-	centers = {"Space":right - Vector2(105,112)*unit, "L_Shift":right - Vector2(219,95)*unit,
-		"E":right - Vector2(94,207)*unit, "Swap_Weapon":right - Vector2(185,193)*unit,
-		"Reload":right - Vector2(271,185)*unit, "Q":right - Vector2(356,185)*unit,
-		"map":Vector2(size.x/2, size.y-58*unit), "pause":Vector2(size.x/2 + 89*unit, size.y-58*unit)}
+	centers = {"Space":right - Vector2(74,84)*unit, "L_Shift":right - Vector2(182,80)*unit,
+		"Reload":right - Vector2(88,184)*unit, "E":right - Vector2(178,180)*unit,
+		"map":right - Vector2(274,142)*unit, "pause":right - Vector2(274,58)*unit}
 	update_orientation_hint()
 
 func update_orientation_hint() -> void:
@@ -90,6 +93,9 @@ func refresh() -> void:
 	visible = active and not get_tree().paused and player.health > 0
 
 func reset() -> void:
+	gesture = null
+	interaction = null
+	interaction_timer = 0.0
 	fingers.clear()
 	direction = Vector2.ZERO
 	knob = Vector2.ZERO
@@ -113,6 +119,27 @@ func move_pad(point: Vector2) -> void:
 	direction = knob.normalized() if knob.length() > radius("move") * 0.22 else Vector2.ZERO
 	queue_redraw()
 
+func _process(delta: float) -> void:
+	if not visible: return
+	interaction_timer -= delta
+	if interaction_timer <= 0:
+		interaction_timer = 0.1
+		var next := nearby_interaction()
+		if next != interaction:
+			interaction = next
+			queue_redraw()
+	if gesture and gesture.weapon:
+		if gesture.advance(player, delta): gesture = null
+		queue_redraw()
+
+# Dispatch directly so a nearby floor weapon can't steal a door or shop tap.
+func nearby_interaction() -> Node:
+	for door in get_tree().get_nodes_in_group("Doors"):
+		if door.can_interact(player): return door
+	for site in get_tree().get_nodes_in_group("DungeonSites"):
+		if site.nearby and not site.guarded and not site.spent(): return site
+	return null
+
 func _input(event: InputEvent) -> void:
 	# A physical input can take over on a hybrid device. Ignore synthetic mouse
 	# clicks that Godot creates from a touchscreen for menu navigation.
@@ -135,20 +162,38 @@ func _input(event: InputEvent) -> void:
 		match fingers.get(id,""):
 			"move": move_pad(point)
 			"manual": manual = point
+			"gesture":
+				if gesture and not gesture.contains(point, unit):
+					gesture = null
+					queue_redraw()
 		return
 	if not event.pressed or event.canceled:
 		if fingers.get(id,"") == "move": move_pad(stick_origin)
+		if fingers.get(id,"") == "gesture":
+			if gesture and not event.canceled and gesture.contains(point, unit):
+				gesture.tap(player)
+			gesture = null
 		fingers.erase(id)
 		queue_redraw()
 		return
-	var action := "manual"
-	if point.x < size.x * 0.5 and point.y > size.y * 0.35 and not fingers.values().has("move"):
-		action = "move"
+	if fingers.has(id): return
+	var action := ""
 	for key in centers:
+		if key == "E" and not is_instance_valid(interaction): continue
 		if point.distance_to(centers[key]) <= radius(key):
 			action = key
 			break
-	if fingers.has(id) or fingers.values().has(action): return
+	if action.is_empty():
+		var candidate := Gesture.new()
+		if candidate.begin(player, point, unit):
+			if fingers.values().has("gesture"): return
+			gesture = candidate
+			action = "gesture"
+		elif point.x < size.x * 0.5 and point.y > size.y * 0.35 and not fingers.values().has("move"):
+			action = "move"
+		else:
+			action = "manual"
+	if fingers.values().has(action): return
 	fingers[id] = action
 	queue_redraw()
 	match action:
@@ -160,8 +205,12 @@ func _input(event: InputEvent) -> void:
 			# Both thumbs can lift before the next physics tick.
 			pending_dash = player.last_direction if direction.is_zero_approx() else direction
 		"Space": player.try_parry()
+		"gesture": pass # Commit only on release or completion of a hold.
+		"E":
+			if interaction is ArenaDoor: interaction.interact(player)
+			else: interaction.open()
 		_:
-			# Use the same action path as remapped keys for doors and menus.
+			# Use the same action path as remapped keys for reload and menus.
 			for down in [true,false]:
 				var tap := InputEventAction.new()
 				tap.action = action
@@ -226,12 +275,19 @@ func _draw() -> void:
 	if not active: return
 	var held := fingers.values()
 	for key in centers:
+		if key == "E" and not is_instance_valid(interaction): continue
 		var rect := slot_rect(key)
 		# Keep the icon legible over flashes even where the slot is transparent.
 		draw_rect(rect.grow(-3), Color("100f1db0"))
 		_draw_action(key, rect, held.has(key))
 	if held.has("move"):
 		_draw_stick()
+	if gesture and gesture.weapon:
+		var bar := gesture.bounds
+		bar.size.y = 7 * unit
+		draw_rect(bar, Color("100f1d"))
+		bar.size.x *= gesture.elapsed / Gesture.DROP_SECONDS
+		draw_rect(bar, Style.GOLD)
 
 func _draw_stick() -> void:
 	var half := Vector2.ONE * floorf(radius("move") / sqrt(2.0))

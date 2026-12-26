@@ -113,6 +113,17 @@ func _ready() -> void:
 	if wave_label: wave_label.visible = in_arena_room
 	if boss_box: boss_box.visible = in_boss_room
 
+func _touch_layout() -> void:
+	var mobile: bool = hero_ref.touch.active
+	xp_panel.set_compact(mobile and SettingsManager.touch_xp_collapsed)
+	# Leave the lower left clear for movement, including at 130% HUD size.
+	var weapons := $Control/BottomLeft
+	var anchor := 0.44 if mobile else 0.0
+	weapons.set_anchor(SIDE_LEFT, anchor)
+	weapons.set_anchor(SIDE_RIGHT, anchor)
+	weapons.offset_left = -205 if mobile else 0
+	weapons.offset_right = 205 if mobile else 400
+
 func initialize(player):
 	hero_ref = player
 	health_panel.set_health(player.health, player.max_health)
@@ -120,6 +131,9 @@ func initialize(player):
 		player.health_changed.connect(health_panel.set_health)
 
 	xp_panel.set_player(player)
+	if not player.touch.mode_changed.is_connected(_touch_layout):
+		player.touch.mode_changed.connect(_touch_layout)
+	_touch_layout()
 	inventory_panel.set_inventory(player.weapon_inventory)
 	inventory_panel.holder = player.weapon_holder
 	cooldown_panel.initialize(player)

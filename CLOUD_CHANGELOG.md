@@ -257,3 +257,18 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 ```
 
 **Verification** — Official 4.8 stable editor and templates matched the workflow SHA-512 values. Checked import and release Web export passed with temporary storage. Node 24 Svelte check had zero errors or warnings. Pages produced 29 files (72.6 MB), staged as deployment `28fab47`. In an isolated Chromium profile at 844×390, started a run and used Save & Quit. Closed the tab, stopped the server, disabled networking and reopened the root URL. The worker served the page, Godot loaded, IndexedDB retained run_save.json and Continue returned to the dungeon. A simulated missing pack rejected an update. A valid worker waited for the open tab to close and preserved an unrelated cache. Physical iPhone installation, safe areas and iOS storage behavior remain unverified.
+
+## Floating joystick and touch HUD
+
+The mobile layout builds on `c05ec82`. Public Pages stays at `28fab47` during playtesting.
+
+- `dfa2189` starts movement under the thumb in the lower left. The stick follows drags beyond its radius and disappears on release. The dash still remembers a quick flick.
+- `5bc3a3d` and `83d605e` move the inventory toward the bottom center and group combat and utility buttons on the right. Tap a weapon slot to equip it. Hold for 0.65 seconds to drop that weapon with its stored ammo and reload state. Sliding away cancels the hold. Tap an in-range floor weapon or its label to collect one item. Use appears for nearby doors, merchants and shrines.
+- Tap the compact XP summary to expand both bars. Tap again to collapse. This preference lasts across rooms in the current session. Desktop keeps its full bars and original weapon placement. No save format, tuning or art changes.
+- `d0b19a7` adds Touch to the website Controls dialog. `f86d129` extends the interruption, full inventory and interaction tests.
+
+**Verification** — Godot 4.8 checked import and release Web export, Node 24 Svelte checks and Pages build. Isolated profiles passed 88 touch checks, 61 interface checks, 127 save and continue checks, controller and merchant tests. Layout checks include 844×390 and HUD scales of 75%, 120% and 130%.
+
+Chromium touch emulation at 844×390 confirmed the compact HUD at startup, XP expansion, floating movement, hold to drop and tap to recover the starter weapon. Web Automatic uses Godot touchscreen detection, so a touchscreen laptop may also start in touch mode. A physical key or mouse button switches back. Physical iPhone comfort and notch clearance still need playtesting. The preview uses a separate origin with its own saves.
+
+**Rollback** — On a clean branch at this review tip run `git revert --no-commit c05ec82..HEAD`, verify `git diff --cached --exit-code c05ec82 --` and commit the rollback. This restores the previous PWA source without rewriting history. No deployment rollback is needed for this preview.

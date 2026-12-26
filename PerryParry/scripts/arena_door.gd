@@ -28,7 +28,15 @@ func _ready() -> void:
 	if is_exit_door:
 		body_exited.connect(_on_body_exited)
 		SettingsManager.bindings_changed.connect(update_door_visuals)
+		# The exit can enter the tree before the player's onready controls.
+		_connect_touch_prompt.call_deferred()
 	update_door_visuals()
+
+func _connect_touch_prompt() -> void:
+	var player = get_tree().get_first_node_in_group("Player")
+	if player and player.touch:
+		player.touch.mode_changed.connect(update_door_visuals)
+		update_door_visuals()
 
 var transitioning := false
 var descent_gate := false
@@ -66,6 +74,8 @@ func update_door_visuals() -> void:
 	if awaiting_interact or overtime_ready:
 		var keys := InputMap.action_get_events("E")
 		var key := keys[0].as_text().replace(" - Physical","").replace(" (Physical)","") if not keys.is_empty() else "Interact"
+		var player = get_tree().get_first_node_in_group("Player")
+		if player and player.touch and player.touch.active: key = "USE"
 		label.text = "[%s]  %s" % [key, "START OVERTIME" if overtime_ready else label.text]
 		label.modulate = Color("ffda76")
 		label.position.x = -110
@@ -110,23 +120,25 @@ func _on_body_exited(body: Node) -> void:
 		update_door_visuals()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (awaiting_interact or overtime_ready) or not event.is_action_pressed("E"):
-		return
-	var player = get_tree().get_first_node_in_group("Player")
-	if not _can_leave(player):
-		return
+	if not event.is_action_pressed("E"): return
+	if interact(get_tree().get_first_node_in_group("Player")):
+		get_viewport().set_input_as_handled()
+
+func can_interact(player) -> bool:
+	if not (awaiting_interact or overtime_ready) or not _can_leave(player): return false
+	if overtime_ready: return player.global_position.distance_to(global_position) <= 64
+	return overlaps_body(player)
+
+func interact(player) -> bool:
+	if not can_interact(player): return false
 	if overtime_ready:
-		if player.global_position.distance_to(global_position) > 64:
-			return
 		overtime_ready = false
 		label.visible = false
 		player.hud.begin_overtime()
-	elif overlaps_body(player):
+	else:
 		awaiting_interact = false
 		_on_body_entered(player)
-	else:
-		return
-	get_viewport().set_input_as_handled()
+	return true
 
 func _can_leave(player) -> bool:
 	return is_instance_valid(player) and player.health > 0 and not player.upgrade_in_progress and not get_tree().paused

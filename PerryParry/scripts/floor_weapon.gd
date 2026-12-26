@@ -24,14 +24,15 @@ func _ready() -> void:
 		printerr("Floor Weapon Error: Spawned without WeaponStats!")
 
 func _process(_delta: float) -> void:
-	if not is_player_near or player_ref == null:
-		return
+	if Input.is_action_just_pressed("E"):
+		try_pickup(player_ref)
 
-	var pickup_pressed := Input.is_action_just_pressed("E")
-	if pickup_pressed and player_ref.has_method("pick_up_weapon"):
-		var success = player_ref.pick_up_weapon(stats, runtime_state)
-		if success:
-			queue_free()
+func try_pickup(player: Node) -> bool:
+	if not is_player_near or not is_instance_valid(player) or player != player_ref or is_queued_for_deletion():
+		return false
+	if not player.pick_up_weapon(stats, runtime_state): return false
+	queue_free()
+	return true
 
 func setup_visuals() -> void:
 	if stats.weapon_texture:

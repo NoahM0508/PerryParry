@@ -70,6 +70,7 @@ func _ready() -> void:
 	prompt.modulate = color
 	add_child(prompt)
 	SettingsManager.bindings_changed.connect(refresh)
+	if player and player.touch: player.touch.mode_changed.connect(refresh)
 	refresh()
 
 func _sprite(texture: Texture2D, point: Vector2) -> Sprite2D:
@@ -100,7 +101,9 @@ func refresh() -> void:
 		prompt.text += "   /   GUARDED"
 	elif nearby:
 		var keys := InputMap.action_get_events("E")
-		if not keys.is_empty():
+		if player.touch.active:
+			prompt.text = "[USE]  " + prompt.text
+		elif not keys.is_empty():
 			var key := keys[0].as_text().replace(" - Physical","").replace(" (Physical)","")
 			prompt.text = "[%s]  %s" % [key, prompt.text]
 

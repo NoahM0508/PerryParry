@@ -582,19 +582,21 @@ func _unhandled_input(_event: InputEvent) -> void:
 		weapon_inventory.swap()
 
 func drop_active_weapon() -> void:
-	var active_stats = weapon_inventory.slots[weapon_inventory.equipped_slot]
+	drop_weapon(weapon_inventory.equipped_slot)
 
-	if active_stats != null:
-		var drop = floor_weapon_scene.instantiate()
-		drop.global_position = global_position
-		drop.stats = active_stats
+func drop_weapon(slot: int) -> void:
+	var stats := weapon_inventory.slots[slot]
+	if stats == null: return
+	var drop = floor_weapon_scene.instantiate()
+	drop.global_position = global_position
+	drop.stats = stats
+	# A stowed weapon already has its runtime saved by WeaponHolder.before_swap.
+	if slot == weapon_inventory.equipped_slot:
 		drop.runtime_state = weapon_holder.get_weapon().snapshot_runtime()
-			
-		get_tree().current_scene.add_child(drop)
-
-		# Clear out the slot in the inventory
-		weapon_inventory.equip_weapon(null, weapon_inventory.equipped_slot)
-		print("Dropped weapon!")
+	else:
+		drop.runtime_state = weapon_inventory.runtime_states[slot].duplicate(true)
+	get_tree().current_scene.add_child(drop)
+	weapon_inventory.equip_weapon(null, slot)
 
 func execute_parry() -> void:
 	UpgradeManager.records.count("attempts")

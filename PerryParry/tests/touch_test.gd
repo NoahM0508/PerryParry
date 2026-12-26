@@ -47,9 +47,23 @@ func _run() -> void:
 	var center: Vector2 = pad.size * Vector2(0.2,0.64)
 	finger(0,center)
 	check(pad.active and pad.visible and pad.direction == Vector2.ZERO, "Automatic first touch and deadzone")
-	slide(0, center + Vector2.LEFT * 120)
-	check(pad.stick_origin.x < center.x and is_equal_approx(pad.knob.length(),pad.radius("move")),
-		"Stick follows thumb beyond full travel")
+	var travel: float = pad.radius("move")
+	slide(0, center + Vector2.LEFT * travel * 0.9)
+	check(pad.stick_origin.is_equal_approx(center), "Base stays anchored within stick travel")
+	var pull := center + Vector2.LEFT * travel * 1.4
+	for i in 12: slide(0, pull)
+	check(is_equal_approx(center.x - pad.stick_origin.x, travel * 0.1)
+		and is_equal_approx(pad.knob.length(), travel), "Overpull gives slightly without creeping")
+	slide(0, center + Vector2.DOWN * travel * 2.5)
+	check(is_equal_approx(pad.stick_origin.distance_to(center), travel * 0.2),
+		"Base drift never exceeds one fifth of the stick radius")
+	slide(0, center)
+	check(pad.stick_origin.is_equal_approx(center) and pad.direction.is_zero_approx(),
+		"Returning to touchdown restores neutral")
+	slide(0, center + Vector2.RIGHT * travel * 3)
+	slide(0, center + Vector2.LEFT * travel * 0.5)
+	check(pad.direction == Vector2.LEFT and pad.stick_origin.is_equal_approx(center),
+		"Quick reversal uses the original center")
 	var near := enemy_at(player.position + Vector2(90,0))
 	var far := enemy_at(player.position + Vector2(0,-155))
 	var weapon = player.weapon_holder.get_weapon()

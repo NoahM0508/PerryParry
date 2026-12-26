@@ -22,6 +22,7 @@ var centers := {}
 var unit := 1.0
 var fingers := {}
 var manual := Vector2.ZERO
+var stick_anchor := Vector2.ZERO
 var stick_origin := Vector2.ZERO
 var knob := Vector2.ZERO
 var focused := true
@@ -113,10 +114,13 @@ func _notification(what: int) -> void:
 		refresh()
 
 func move_pad(point: Vector2) -> void:
-	knob = (point - stick_origin).limit_length(radius("move"))
-	# Beyond full travel, slide the base along with the thumb.
-	stick_origin = point - knob
-	direction = knob.normalized() if knob.length() > radius("move") * 0.22 else Vector2.ZERO
+	# Measure from touchdown every time so repeated drag events can't walk the base.
+	var travel := radius("move")
+	var offset := point - stick_anchor
+	knob = offset.limit_length(travel)
+	var excess := offset - knob
+	stick_origin = stick_anchor + (excess * 0.25).limit_length(travel * 0.2)
+	direction = knob.normalized() if knob.length() > travel * 0.22 else Vector2.ZERO
 	queue_redraw()
 
 func _process(delta: float) -> void:
@@ -168,7 +172,7 @@ func _input(event: InputEvent) -> void:
 					queue_redraw()
 		return
 	if not event.pressed or event.canceled:
-		if fingers.get(id,"") == "move": move_pad(stick_origin)
+		if fingers.get(id,"") == "move": move_pad(stick_anchor)
 		if fingers.get(id,"") == "gesture":
 			if gesture and not event.canceled and gesture.contains(point, unit):
 				gesture.tap(player)
@@ -198,7 +202,7 @@ func _input(event: InputEvent) -> void:
 	queue_redraw()
 	match action:
 		"move":
-			stick_origin = point
+			stick_anchor = point
 			move_pad(point)
 		"manual": manual = point
 		"L_Shift":

@@ -36,6 +36,9 @@ func _add_pad_defaults() -> void:
 		InputMap.action_add_event(action, motion)
 
 func _ready() -> void:
+	# A Web export can report desktop features even on a touch-first browser.
+	if OS.has_feature("web") and not touch_detected:
+		touch_detected = DisplayServer.is_touchscreen_available()
 	# On a clean checkout the project settings load before the first asset
 	# import. Apply the same defaults here, before the first scene is built.
 	ThemeDB.get_default_theme().default_font = preload("res://PerryParry/assets/Extra/BoldPixels.ttf")

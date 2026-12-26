@@ -18,6 +18,7 @@ var centers := {}
 var unit := 1.0
 var fingers := {}
 var manual := Vector2.ZERO
+var stick_origin := Vector2.ZERO
 var knob := Vector2.ZERO
 var focused := true
 var cooling := Vector2i.ZERO
@@ -52,10 +53,8 @@ func _ready() -> void:
 func layout() -> void:
 	reset()
 	unit = minf(size.x / 960.0, size.y / 540.0)
-	var left := Vector2(0, size.y)
 	var right := size
-	centers = {"move":left + Vector2(110,-193)*unit,
-		"Space":right - Vector2(105,112)*unit, "L_Shift":right - Vector2(219,95)*unit,
+	centers = {"Space":right - Vector2(105,112)*unit, "L_Shift":right - Vector2(219,95)*unit,
 		"E":right - Vector2(94,207)*unit, "Swap_Weapon":right - Vector2(185,193)*unit,
 		"Reload":right - Vector2(271,185)*unit, "Q":right - Vector2(356,185)*unit,
 		"map":Vector2(size.x/2, size.y-58*unit), "pause":Vector2(size.x/2 + 89*unit, size.y-58*unit)}
@@ -108,7 +107,9 @@ func _notification(what: int) -> void:
 		refresh()
 
 func move_pad(point: Vector2) -> void:
-	knob = (point - centers.move).limit_length(radius("move"))
+	knob = (point - stick_origin).limit_length(radius("move"))
+	# Beyond full travel, slide the base along with the thumb.
+	stick_origin = point - knob
 	direction = knob.normalized() if knob.length() > radius("move") * 0.22 else Vector2.ZERO
 	queue_redraw()
 
@@ -136,11 +137,13 @@ func _input(event: InputEvent) -> void:
 			"manual": manual = point
 		return
 	if not event.pressed or event.canceled:
-		if fingers.get(id,"") == "move": move_pad(centers.move)
+		if fingers.get(id,"") == "move": move_pad(stick_origin)
 		fingers.erase(id)
 		queue_redraw()
 		return
 	var action := "manual"
+	if point.x < size.x * 0.5 and point.y > size.y * 0.35 and not fingers.values().has("move"):
+		action = "move"
 	for key in centers:
 		if point.distance_to(centers[key]) <= radius(key):
 			action = key
@@ -149,7 +152,9 @@ func _input(event: InputEvent) -> void:
 	fingers[id] = action
 	queue_redraw()
 	match action:
-		"move": move_pad(point)
+		"move":
+			stick_origin = point
+			move_pad(point)
 		"manual": manual = point
 		"L_Shift":
 			# Both thumbs can lift before the next physics tick.
@@ -224,12 +229,14 @@ func _draw() -> void:
 		var rect := slot_rect(key)
 		# Keep the icon legible over flashes even where the slot is transparent.
 		draw_rect(rect.grow(-3), Color("100f1db0"))
-		if key == "move":
-			_draw_stick(rect, held.has(key))
-		else:
-			_draw_action(key, rect, held.has(key))
+		_draw_action(key, rect, held.has(key))
+	if held.has("move"):
+		_draw_stick()
 
-func _draw_stick(rect: Rect2, pressed: bool) -> void:
+func _draw_stick() -> void:
+	var half := Vector2.ONE * floorf(radius("move") / sqrt(2.0))
+	var rect := Rect2(stick_origin - half, half * 2)
+	draw_rect(rect.grow(-3), Color("100f1db0"))
 	draw_style_box(slot, rect)
 	var center := rect.get_center()
 	var side := rect.size.x
@@ -239,7 +246,7 @@ func _draw_stick(rect: Rect2, pressed: bool) -> void:
 	draw_set_transform(Vector2.ZERO)
 	var thumb := center + knob * 0.5
 	var size := Vector2.ONE * roundf(side * 0.38)
-	draw_style_box(pressed_slot if pressed else ready_slot, Rect2(thumb - size * 0.5, size))
+	draw_style_box(pressed_slot, Rect2(thumb - size * 0.5, size))
 
 func _draw_action(key: String, rect: Rect2, pressed: bool) -> void:
 	var remaining := cooling.x if key == "Space" else (cooling.y if key == "L_Shift" else 0)

@@ -9,6 +9,13 @@ func finger(id: int, point: Vector2, pressed := true, canceled := false) -> void
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
+func slide(id: int, point: Vector2) -> void:
+	var drag := InputEventScreenDrag.new()
+	drag.index = id
+	drag.position = root.get_final_transform() * point
+	Input.parse_input_event(drag)
+	Input.flush_buffered_events()
+
 func tap_pad(key: String) -> void:
 	var point: Vector2 = player.touch.centers[key]
 	finger(6,point)
@@ -35,14 +42,12 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	check(not pad.active, "Desktop starts without assistance")
-	var center: Vector2 = pad.centers.move
+	var center: Vector2 = pad.size * Vector2(0.2,0.64)
 	finger(0,center)
 	check(pad.active and pad.visible and pad.direction == Vector2.ZERO, "Automatic first touch and deadzone")
-	var drag := InputEventScreenDrag.new()
-	drag.index = 0
-	drag.position = root.get_final_transform() * (center + Vector2.LEFT * 80)
-	Input.parse_input_event(drag)
-	Input.flush_buffered_events()
+	slide(0, center + Vector2.LEFT * 120)
+	check(pad.stick_origin.x < center.x and is_equal_approx(pad.knob.length(),pad.radius("move")),
+		"Stick follows thumb beyond full travel")
 	var near := enemy_at(player.position + Vector2(90,0))
 	var far := enemy_at(player.position + Vector2(0,-155))
 	var weapon = player.weapon_holder.get_weapon()
@@ -84,7 +89,10 @@ func _run() -> void:
 		"Stationary tap aims immediately while unarmed despite manual aim")
 	finger(1,Vector2.ZERO,false)
 	finger(3,Vector2.ZERO,false)
-	finger(0,center + Vector2.LEFT * 60)
+	finger(0,center + Vector2.RIGHT * 90)
+	check(pad.stick_origin == center + Vector2.RIGHT * 90 and pad.direction.is_zero_approx(),
+		"A new press starts neutral at the thumb")
+	slide(0,center)
 	await physics_frame
 	await physics_frame
 	check(player.is_parrying and player.parry_aim_direction.x < -0.99,
@@ -150,8 +158,9 @@ func _run() -> void:
 	# MOB-001. Both fingers lift before the physics tick consumes the dash.
 	for axis in [Vector2.LEFT, Vector2.RIGHT]:
 		var origin := player.position
-		var point: Vector2 = pad.centers.move + axis * pad.radius("move") * 0.8
-		finger(0,point)
+		var point: Vector2 = center + axis * pad.radius("move") * 0.8
+		finger(0,center)
+		slide(0,point)
 		finger(1,pad.centers.L_Shift)
 		finger(1,pad.centers.L_Shift,false)
 		finger(0,point,false)
@@ -173,13 +182,12 @@ func _run() -> void:
 			var frame: Rect2 = pad.slot_rect(key)
 			if frame.get_center().distance_to(pad.centers[key]) + frame.size.length() / 2 > r:
 				frames_fit = false
-			if key != "move":
-				var captions := [pad.LABELS[key]]
-				if pad.ICONS.has(key): captions.append("1.0s")
-				for caption in captions:
-					var text_size: Vector2 = pad.Style.FONT.get_string_size(caption,
-						HORIZONTAL_ALIGNMENT_LEFT, -1, pad.caption_size(key))
-					if text_size.x > frame.size.x - 6 * pad.unit: labels_fit = false
+			var captions := [pad.LABELS[key]]
+			if pad.ICONS.has(key): captions.append("1.0s")
+			for caption in captions:
+				var text_size: Vector2 = pad.Style.FONT.get_string_size(caption,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, pad.caption_size(key))
+				if text_size.x > frame.size.x - 6 * pad.unit: labels_fit = false
 			if not pad.get_rect().grow(-r).has_point(pad.centers[key]): fits = false
 			for other in pad.centers:
 				if key != other and pad.centers[key].distance_to(pad.centers[other]) < r + pad.radius(other):
@@ -220,7 +228,7 @@ func _run() -> void:
 	var hint: Label = pad.orientation_hint
 	check(hint.is_visible_in_tree() and hint.mouse_filter == Control.MOUSE_FILTER_IGNORE,
 		"Nonblocking portrait recommendation")
-	check(pad.get_rect().encloses(hint.get_rect()) and hint.get_rect().end.y < pad.centers.move.y - pad.radius("move"),
+	check(pad.get_rect().encloses(hint.get_rect()) and hint.get_rect().end.y < pad.size.y - 270 * pad.unit,
 		"Portrait hint fits above joystick")
 	await create_timer(4.2).timeout
 	check(not hint.visible and pad.visible,"Portrait recommendation expires without hiding controls")

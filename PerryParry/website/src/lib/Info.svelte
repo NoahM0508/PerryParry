@@ -5,7 +5,8 @@
   export let page;
   export let close;
   let dialog;
-  let pad = false;
+  let device = 'Keyboard + mouse';
+  const devices = ['Keyboard + mouse', 'Controller', 'Touch'];
   const controls = [
     ['Move', 'W A S D', 'Left stick'],
     ['Aim', 'Mouse', 'Right stick'],
@@ -20,7 +21,10 @@
     ['Pause', 'P', 'Start'],
     ['Confirm', 'Enter', 'A']
   ];
-  onMount(() => dialog.showModal());
+  onMount(() => {
+    if (matchMedia('(pointer: coarse)').matches) device = 'Touch';
+    dialog.showModal();
+  });
 </script>
 
 <dialog bind:this={dialog} on:close={close} aria-labelledby="heading">
@@ -30,14 +34,25 @@
   </div>
   {#if page === 'Controls'}
     <div class="devices">
-      <button aria-pressed={!pad} on:click={() => pad = false}>Keyboard + mouse</button>
-      <button aria-pressed={pad} on:click={() => pad = true}>Controller</button>
-    </div>
-    <dl>
-      {#each controls as row}
-        <dt>{row[0]}</dt><dd>{row[pad ? 2 : 1]}</dd>
+      {#each devices as name}
+        <button aria-pressed={device === name} on:click={() => device = name}>{name}</button>
       {/each}
-    </dl>
+    </div>
+    {#if device === 'Touch'}
+      <h3>Move and fight</h3>
+      <p>Drag in the lower left to move. Lift your thumb to reset the stick. Perry fires automatically. Hold the playfield on the right to aim manually.</p>
+      <p>Tap Parry to guard in the direction you’re moving. Stand still to face the nearest visible enemy.</p>
+      <h3>Weapons</h3>
+      <p>Tap a nearby weapon to pick it up. Tap a weapon slot to equip it. Hold until the gold bar fills to drop it, or slide off to cancel.</p>
+      <h3>HUD</h3>
+      <p>Tap the XP panel to expand or collapse it. Use appears near doors, shops and shrines when you can interact.</p>
+    {:else}
+      <dl>
+        {#each controls as row}
+          <dt>{row[0]}</dt><dd>{row[device === 'Controller' ? 2 : 1]}</dd>
+        {/each}
+      </dl>
+    {/if}
   {:else if page === 'About'}
     <h3>Perry Parry</h3>
     <p>A dungeon roguelite about sending attacks back where they came from. Aim into a volley, parry it, and chain the next catch while your combo is still alive.</p>

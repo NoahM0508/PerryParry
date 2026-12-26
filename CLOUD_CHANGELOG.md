@@ -272,3 +272,11 @@ The mobile layout builds on `c05ec82`. Public Pages stays at `28fab47` during pl
 Chromium touch emulation at 844×390 confirmed the compact HUD at startup, XP expansion, floating movement, hold to drop and tap to recover the starter weapon. Web Automatic uses Godot touchscreen detection, so a touchscreen laptop may also start in touch mode. A physical key or mouse button switches back. Physical iPhone comfort and notch clearance still need playtesting. The preview uses a separate origin with its own saves.
 
 **Rollback** — On a clean branch at this review tip run `git revert --no-commit c05ec82..HEAD`, verify `git diff --cached --exit-code c05ec82 --` and commit the rollback. This restores the previous PWA source without rewriting history. No deployment rollback is needed for this preview.
+
+## Anchored thumbstick release
+
+Commit `5b0f19e` keeps the floating stick centered on the initial touch during normal travel. Beyond the edge, the base follows 25% of the extra pull, capped at 20% of the radius. Reversals and neutral always use the original center. Deployment `969e37f` includes the mobile HUD and gesture changes from the preview.
+
+Godot 4.8 passed 92 touch checks, including repeated overpull, drift limits, recentering and reversal. The checked release export and Pages build passed. All 27 cached assets matched their release hashes. With the server stopped and Chromium offline at 844×390, a fresh tab loaded the game and accepted a long drag and release. Physical iPhone feel remains unverified.
+
+To undo just the stick change, revert `5b0f19e` and rebuild. To restore the previous live PWA, revert `969e37f` on a clean gh-pages checkout and push the new commit. Close all clients after the update downloads and reopen online. Keep site data intact.

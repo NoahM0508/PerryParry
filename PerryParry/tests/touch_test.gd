@@ -249,6 +249,14 @@ func _run() -> void:
 	finger(6,second,false,true)
 	await create_timer(0.8).timeout
 	check(inv.slots[1] == spare, "Canceled hold leaves weapon alone")
+	finger(6,second)
+	await create_timer(0.15).timeout
+	paused = true
+	await process_frame
+	paused = false
+	await create_timer(0.8).timeout
+	finger(6,second,false)
+	check(inv.slots[1] == spare and pad.gesture == null, "Pause cancels a pending drop")
 	finger(6,first)
 	await create_timer(0.8).timeout
 	check(inv.slots[0] == null and player.weapon_holder.get_weapon() == held,
@@ -279,6 +287,16 @@ func _run() -> void:
 		var spare_slot: int = inv.slots.find(spare)
 		await tap_point(second if spare_slot == 1 else first)
 		check(player.weapon_holder.get_weapon().current_ammo == 3, "Pickup preserves active ammo")
+	var extra = player.floor_weapon_scene.instantiate()
+	extra.stats = spare
+	extra.position = player.position
+	current_scene.add_child(extra)
+	await create_timer(0.15).timeout
+	var extra_point: Vector2 = extra.weapon_sprite.get_global_transform_with_canvas().origin
+	var original_slots = inv.slots.duplicate()
+	await tap_point(extra_point)
+	check(is_instance_valid(extra) and inv.slots == original_slots, "Full inventory keeps the drop and both slots")
+	extra.queue_free()
 	var shop = load("res://PerryParry/scripts/dungeon_site.gd").new()
 	shop.kind = "merchant"
 	shop.guarded = false
@@ -297,6 +315,17 @@ func _run() -> void:
 	await process_frame
 	await create_timer(0.25).timeout
 	check(not is_instance_valid(pad.interaction), "Use disappears beyond interaction range")
+	var door = load("res://PerryParry/scripts/arena_door.gd").new()
+	door.is_exit_door = true
+	door.position = player.position
+	door.overtime_ready = true
+	current_scene.add_child(door)
+	await create_timer(0.25).timeout
+	check(pad.interaction == door and "[USE]" in door.label.text, "Overtime door exposes Use in range")
+	door.position += Vector2.RIGHT * 128
+	await create_timer(0.25).timeout
+	check(pad.interaction == null, "Overtime door hides Use out of range")
+	door.queue_free()
 	settings.values.Touch = 2
 	await physics_frame
 	await physics_frame
